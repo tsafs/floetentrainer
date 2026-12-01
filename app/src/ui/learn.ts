@@ -7,7 +7,7 @@
 
 import { fluteSvg } from "../music/flute";
 import { GRIP_TIPS, introSentence } from "../music/hints";
-import { choicesFor, nextStep, practicePool, QUESTION, recordAnswer, SESSION_CARDS, type CardKind, type Step } from "../music/learn";
+import { choicesFor, currentNew, nextStep, practicePool, QUESTION, upcomingNew, recordAnswer, SESSION_CARDS, type CardKind, type Step } from "../music/learn";
 import { joinNames, nameHtml, nameText } from "../music/names";
 import { CHART, note } from "../music/notes";
 import { staffRange, staffSvg } from "../music/staff";
@@ -92,7 +92,7 @@ export const learnView: View = (root, ctx) => {
         else set.add(id);
         l.known = CHART.map((n) => n.id).filter((x) => set.has(x));
         b.setAttribute("aria-pressed", String(set.has(id)));
-        root.querySelector<HTMLElement>('[data-testid="pool-info"]')!.textContent = poolInfo();
+        root.querySelector<HTMLElement>('[data-testid="pool-info"]')!.innerHTML = poolInfo();
         ctx.save();
       }),
     );
@@ -113,8 +113,11 @@ export const learnView: View = (root, ctx) => {
   }
 
   function poolInfo(): string {
-    const rest = CHART.length - (ctx.data.learn?.known.length ?? 0);
-    return rest === 0 ? "Du kannst alle Töne – geübt werden dann alle zur Wiederholung." : `Geübt werden ${rest} Töne.`;
+    const known = ctx.data.learn?.known ?? [];
+    const now = currentNew(known);
+    if (!now.length) return "Du kannst alle Töne – geübt werden dann alle zur Wiederholung.";
+    const next = upcomingNew(known);
+    return `Als Nächstes: ${joinNames(now)}${next.length ? `, danach ${joinNames(next)}` : ""}. Die übrigen Töne kommen Schritt für Schritt, sobald diese sitzen.`;
   }
 
   // ------------------------------------------------------------ Üben
@@ -128,7 +131,7 @@ export const learnView: View = (root, ctx) => {
   function advance() {
     clearTimer();
     if (run.graded >= SESSION_CARDS) return finish();
-    run.step = nextStep(pool(), learnOf(ctx).streak, lastCard, Math.random);
+    run.step = nextStep(pool(), learnOf(ctx).streak, lastCard, Math.random, learnOf(ctx).known);
     render();
   }
 
@@ -305,7 +308,9 @@ export const learnView: View = (root, ctx) => {
         : ""
   }</section>
   ${run.learned.length ? `<div class="new" data-testid="learned"><span class="soft">Fünfmal hintereinander richtig</span><span class="v">Neu gelernt: ${joinNames(run.learned)}</span></div>` : ""}
-  <p class="soft" data-testid="known-count">Du kannst ${known} von ${CHART.length} Tönen.</p>
+  <p class="soft" data-testid="known-count">Du kannst ${known} von ${CHART.length} Tönen.${
+    currentNew(ctx.data.learn?.known ?? []).length ? ` Als Nächstes: ${joinNames(currentNew(ctx.data.learn?.known ?? []))}.` : ""
+  }</p>
   <div class="spacer"></div>
   <div class="btnrow">
     <button class="big" data-act="again">Weiter üben</button>
@@ -341,7 +346,7 @@ export const learnView: View = (root, ctx) => {
   (window as unknown as { __learnCard: unknown }).__learnCard = (kind: CardKind | "intro", id: string, choices?: string[]) => {
     clearTimer();
     phase = "practice";
-    run.step = kind === "intro" ? { type: "intro", id } : { type: "card", kind, id, choices: choices ?? choicesFor(id, kind, Math.random) };
+    run.step = kind === "intro" ? { type: "intro", id } : { type: "card", kind, id, choices: choices ?? choicesFor(id, kind, Math.random, 4, pool()) };
     render();
   };
   return () => clearTimer();

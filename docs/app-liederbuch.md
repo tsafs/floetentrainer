@@ -88,7 +88,12 @@ mit Mikrofon. Ziel: Lieder digital sammeln, ansehen, vorspielen lassen und dazu 
 ## Töne lernen (Menüpunkt)
 - `#/lernen`, im Menü nach „Lied hinzufügen“. Nur Noten lernen: kein Mikrofon, kein Vorspielen, keine Stufen.
 - Zuerst die Töne wählen, die sie schon kann („Ich kann noch keinen“, „Alle ohne Vorzeichen“, einzeln
-  antippen). Geübt werden die übrigen (kann sie alle: alle).
+  antippen). Neue Töne kommen **nicht alle auf einmal**, sondern in der Reihenfolge der früheren Lernstufen
+  (Git-Stand 44330f2, `src/music/levels.ts`): h¹ a¹ g¹ · c² d² · e¹ d¹ · fis¹ · e² f¹ · c¹ · cis² f² g² ·
+  a² h² c³ · b¹ es¹ · cis¹ gis¹ fis² · es² gis² b². Dran ist jeweils die erste Gruppe mit unbekannten Tönen;
+  sitzen sie (fünfmal hintereinander richtig), kommt die nächste. Bekannte Töne kommen seltener zur
+  Wiederholung dazu; falsche Antwortmöglichkeiten zuerst aus bekannten und gerade gelernten Tönen. Die
+  Auswahlseite und die Auswertung nennen, was als Nächstes kommt.
 - **Oberfläche wie die frühere Übung** (Git-Stand 44330f2: `src/ui/practice.ts`, Sitzungsende in
   `src/ui/pages.ts`, CSS-Regeln `.prac`, `.barrow`, `.stage`, `.btns`, `.panel`, `.summary` … von dort):
   × mit Fortschrittsbalken und Zähler, neue Töne werden erst vorgestellt („Neuer Ton“, Griffbild, Lage, Tipp,

@@ -1,7 +1,9 @@
 // Töne lernen (Menüpunkt „Töne lernen“, docs/app-liederbuch.md): Noten, Namen und Griffe der 25 Töne der
-// Grifftabelle verbinden – ohne Mikrofon, ohne Stufen. Sie tippt vorher an, welche Töne sie schon kann;
-// geübt werden die übrigen. Ein neuer Ton wird beim ersten Mal vorgestellt. Ein Ton gilt als gelernt, wenn er
-// LEARNED_STREAK-mal hintereinander richtig war.
+// Grifftabelle verbinden – ohne Mikrofon. Sie tippt vorher an, welche Töne sie schon kann. Neue Töne kommen
+// nicht alle auf einmal, sondern in der Reihenfolge der früheren Lernstufen (Git-Stand 44330f2,
+// src/music/levels.ts): erst die Gruppe, in der noch unbekannte Töne stehen; ist sie gelernt, die nächste.
+// Bekannte Töne kommen zur Wiederholung seltener dazu. Ein neuer Ton wird beim ersten Mal vorgestellt. Ein
+// Ton gilt als gelernt, wenn er LEARNED_STREAK-mal hintereinander richtig war.
 // Kartenarten und Auswahl der falschen Antworten wie in der früheren Übung (Git-Stand 44330f2,
 // src/srs/choices.ts): Note → Name, Note → Griff, Griff → Note.
 
@@ -25,17 +27,67 @@ export const CHOICES = 4;
 
 export type Step = { type: "intro"; id: string } | { type: "card"; kind: CardKind; id: string; choices: string[] };
 
-/** Töne, die geübt werden: alle, die sie noch nicht kann; kann sie alle, dann alle */
-export function practicePool(known: string[]): string[] {
+/**
+ * Reihenfolge, in der neue Töne dazukommen – die Lernstufen der früheren App (ohne die anderen
+ * Schreibweisen, die nur gelesen wurden).
+ */
+export const STAGES: { notes: string[]; label?: string }[] = [
+  { notes: ["h1", "a1", "g1"], label: "erste Töne" },
+  { notes: ["c2", "d2"] },
+  { notes: ["e1", "d1"] },
+  { notes: ["fis1"] },
+  { notes: ["e2", "f1"] },
+  { notes: ["c1"] },
+  { notes: ["cis2", "f2", "g2"] },
+  { notes: ["a2", "h2", "c3"], label: "hohe Stammtöne" },
+  { notes: ["b1", "es1"], label: "häufigste ♭-Töne" },
+  { notes: ["cis1", "gis1", "fis2"], label: "♯-Töne" },
+  { notes: ["es2", "gis2", "b2"], label: "schwierige hohe Griffe" },
+];
+
+/** neue Töne, die jetzt dran sind: die unbekannten aus der ersten Gruppe, die noch nicht ganz bekannt ist */
+export function currentNew(known: string[]): string[] {
   const k = new Set(known);
-  const rest = CHART.filter((n) => !k.has(n.id)).map((n) => n.id);
-  return rest.length ? rest : CHART.map((n) => n.id);
+  for (const st of STAGES) {
+    const rest = st.notes.filter((id) => !k.has(id));
+    if (rest.length) return rest;
+  }
+  return [];
 }
 
-/** Ton ziehen: seltener richtig beantwortete Töne öfter, nicht zweimal hintereinander derselbe */
-export function pickNote(pool: string[], streak: Record<string, number>, last: string | null, rng: () => number): string {
+/** Gruppe, die nach der aktuellen kommt (für den Hinweis „danach …“) */
+export function upcomingNew(known: string[]): string[] {
+  const k = new Set(known);
+  const i = STAGES.findIndex((st) => st.notes.some((id) => !k.has(id)));
+  if (i < 0) return [];
+  for (const st of STAGES.slice(i + 1)) {
+    const rest = st.notes.filter((id) => !k.has(id));
+    if (rest.length) return rest;
+  }
+  return [];
+}
+
+/**
+ * Töne, die geübt werden: die neuen der aktuellen Gruppe und zur Wiederholung die bekannten (seltener, siehe
+ * pickNote). Kann sie alle, dann alle zur Wiederholung.
+ */
+export function practicePool(known: string[]): string[] {
+  const now = currentNew(known);
+  const order = CHART.map((n) => n.id);
+  return order.filter((id) => now.includes(id) || known.includes(id));
+}
+
+/** Anteil der Wiederholung bekannter Töne gegenüber einem neuen Ton */
+const REVIEW_WEIGHT = 0.25;
+
+/**
+ * Ton ziehen: neue Töne, die seltener richtig waren, öfter; bekannte Töne seltener (Wiederholung); nicht
+ * zweimal hintereinander derselbe.
+ */
+export function pickNote(pool: string[], streak: Record<string, number>, last: string | null, rng: () => number, known: string[] = []): string {
   const cands = pool.length > 1 ? pool.filter((id) => id !== last) : pool;
-  const weights = cands.map((id) => 1 / (1 + (streak[id] ?? 0)));
+  const allKnown = cands.every((id) => known.includes(id));
+  const weights = cands.map((id) => (known.includes(id) && !allKnown ? REVIEW_WEIGHT : 1 / (1 + (streak[id] ?? 0))));
   const sum = weights.reduce((a, b) => a + b, 0);
   let r = rng() * sum;
   for (let i = 0; i < cands.length; i++) {
@@ -67,17 +119,23 @@ export function confusability(t: Note, c: Note, kind: CardKind): number {
  * Antwortmöglichkeiten (mit der richtigen): die verwechselbarsten Töne, nie gleicher Griff oder gleiche
  * Höhe, bei Namen nie derselbe Name in anderer Oktave (die kleine Zahl übersieht man leicht). Gemischt.
  */
-export function choicesFor(id: string, kind: CardKind, rng: () => number, n = CHOICES): string[] {
+export function choicesFor(id: string, kind: CardKind, rng: () => number, n = CHOICES, familiar: string[] = []): string[] {
   const t = note(id);
   const ranked = CHART.filter((c) => c.id !== id && !(kind === "name" && c.name === t.name))
     .map((c) => ({ c, s: confusability(t, c, kind) + rng() * 1.5 }))
     .sort((a, b) => b.s - a.s)
     .map((x) => x.c);
+  // wie früher: zuerst Töne, die sie schon kennt bzw. gerade lernt; reichen sie nicht, auch spätere
+  const fam = new Set(familiar);
   const chosen: Note[] = [t];
-  for (const c of ranked) {
-    if (chosen.length >= n) break;
-    if (chosen.every((x) => x.fingering !== c.fingering && x.midi !== c.midi)) chosen.push(c);
-  }
+  const take = (list: Note[]) => {
+    for (const c of list) {
+      if (chosen.length >= n) break;
+      if (chosen.every((x) => x.fingering !== c.fingering && x.midi !== c.midi)) chosen.push(c);
+    }
+  };
+  take(ranked.filter((c) => fam.has(c.id)));
+  take(ranked.filter((c) => !fam.has(c.id)));
   const ids = chosen.map((c) => c.id);
   for (let i = ids.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
@@ -90,12 +148,14 @@ export function choicesFor(id: string, kind: CardKind, rng: () => number, n = CH
  * Nächster Schritt: ein Ton, der noch nie dran war, wird erst vorgestellt; sonst eine Karte, die Art
  * wechselt von Karte zu Karte.
  */
-export function nextStep(pool: string[], streak: Record<string, number>, last: { id: string; kind?: CardKind } | null, rng: () => number): Step {
-  const id = pickNote(pool, streak, last?.id ?? null, rng);
-  if (streak[id] === undefined) return { type: "intro", id };
+export function nextStep(pool: string[], streak: Record<string, number>, last: { id: string; kind?: CardKind } | null, rng: () => number, known: string[] = []): Step {
+  // neue Töne der Gruppe, die noch nicht vorgestellt wurden, zuerst vorstellen (in Gruppen-Reihenfolge)
+  const unseen = pool.find((id) => streak[id] === undefined && !known.includes(id));
+  if (unseen) return { type: "intro", id: unseen };
+  const id = pickNote(pool, streak, last?.id ?? null, rng, known);
   const kinds = last?.kind ? CARD_KINDS.filter((k) => k !== last.kind) : CARD_KINDS;
   const kind = kinds[Math.floor(rng() * kinds.length)];
-  return { type: "card", kind, id, choices: choicesFor(id, kind, rng) };
+  return { type: "card", kind, id, choices: choicesFor(id, kind, rng, CHOICES, pool) };
 }
 
 /**
