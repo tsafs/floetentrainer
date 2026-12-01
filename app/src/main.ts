@@ -6,6 +6,7 @@ import { topbar } from "./ui/common";
 import { libraryView } from "./ui/home";
 import { chartView } from "./ui/pages";
 import { learnView } from "./ui/learn";
+import { exercisesView, scalesView } from "./ui/collections";
 import { settingsView } from "./ui/settings";
 import { toneView } from "./ui/tone";
 import { songAddView } from "./ui/own-songs";
@@ -21,6 +22,8 @@ const ROUTES: Record<string, View> = {
   "": libraryView, // Liederbuch
   griffe: chartView,
   lernen: learnView, // Töne lernen
+  uebungen: exercisesView,
+  tonleitern: scalesView,
   einstellungen: settingsView,
   lied: songView, // #/lied/<Kennung>
   ton: toneView, // #/ton/<Ton>, aus der Grifftabelle mit ?von=griffe

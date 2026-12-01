@@ -31,6 +31,7 @@ import { buildTimeline, fromBarTimeline, sectionTimeline, type Timeline } from "
 import { isFav, isKnown, markRecent, toggleFav, toggleKnown, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, type Sound } from "../store/data";
 import { esc, ICON_BACK, ICON_KNOWN, menuSlot, type View } from "./common";
 import { brokenSongPage, mountOwnBox } from "./own-songs";
+import { extraSongById } from "./collections";
 import { Playhead } from "./playhead";
 
 /** so weit (px) darf sich der Finger bewegen, ohne dass es als Wischen gilt */
@@ -152,8 +153,10 @@ export function keyHint(original: Song, song: Song, t: number): string {
 
 export const songView: View = (root, ctx) => {
   const id = decodeURIComponent(location.hash.replace(/^#\/?lied\/?/, "").split("?")[0]);
-  const ownEntry = songById(id) ? undefined : ownEntryById(ctx.data, id);
-  const found = songById(id) ?? ownEntry?.song;
+  // Übungen und Tonleitern öffnen sich wie Lieder (zurück zu ihrer Liste, ohne Favorit und „zuletzt gespielt“)
+  const extra = extraSongById(id);
+  const ownEntry = songById(id) || extra ? undefined : ownEntryById(ctx.data, id);
+  const found = songById(id) ?? extra?.song ?? ownEntry?.song;
   if (ownEntry && !ownEntry.song) {
     brokenSongPage(root, ctx, ownEntry);
     return;
@@ -163,7 +166,7 @@ export const songView: View = (root, ctx) => {
     return;
   }
   const original: Song = found;
-  markRecent(ctx.data, original.id);
+  if (!extra) markRecent(ctx.data, original.id);
   ctx.save();
   // Tonart: je Lied gewählte Verschiebung in Halbtönen
   const transpose = ctx.data.songs[original.id]?.transpose ?? 0;
@@ -180,15 +183,16 @@ export const songView: View = (root, ctx) => {
   root.innerHTML = `
 <main class="screen songpage" data-song="${esc(song.id)}">
   <header class="topbar songhead">
-    <a class="iconbtn" href="#/" aria-label="Zurück">${ICON_BACK}</a>
+    <a class="iconbtn" href="${extra?.back ?? "#/"}" aria-label="Zurück">${ICON_BACK}</a>
     <div class="ttl">
       <h1>${esc(song.title)}</h1>
       <p class="meta">${composer ? `<span class="cmp" title="${composer === "Volksweise" ? "Volksweise: überlieferte Melodie, Komponist unbekannt" : esc(composer)}">${esc(composer)}</span><span class="sep">·</span>` : ""}<span class="rest">${song.subtitle ? `${esc(song.subtitle)} · ` : ""}${esc(song.keyName)} · <span class="ts">${song.time.num}/${song.time.den}</span> · ${tempoMark(song, 100)}</span></p>
     </div>
     <button class="iconbtn knownbtn" data-act="known" aria-pressed="${isKnown(ctx.data, song.id)}" aria-label="Kann ich" title="Kann ich">${ICON_KNOWN}</button>
-    <button class="iconbtn favbtn" data-act="fav" aria-pressed="${isFav(ctx.data, song.id)}" aria-label="Favorit">${ICON_STAR}</button>
+    <button class="iconbtn favbtn" data-act="fav" aria-pressed="${isFav(ctx.data, song.id)}" aria-label="Favorit"${extra ? " hidden" : ""}>${ICON_STAR}</button>
     ${menuSlot()}
   </header>
+  ${extra?.note ? `<p class="exnote" data-testid="exercise-note">${esc(extra.note)}</p>` : ""}
   <div class="scoretools">
     <button class="keybtn${transpose ? " moved" : ""}" data-act="key" aria-expanded="${keyPanelOpen}" aria-controls="keypanel" data-testid="key-btn"><span class="kl">Tonart</span> ${esc(song.keyName.replace(/ \(.*\)$/, ""))}</button>
     <div class="zoom" role="group" aria-label="Notengröße">
@@ -211,7 +215,7 @@ export const songView: View = (root, ctx) => {
   </div>
   <div class="scorebox" data-testid="score"></div>
   ${stanzasHtml(song)}
-  ${song.credit ? `<p class="credit">${esc(song.credit)}</p>` : ""}
+  ${!extra && song.credit ? `<p class="credit">${esc(song.credit)}</p>` : ""}
   ${ownEntry ? `<section class="ownbox" data-testid="own-info"></section>` : ""}
   <div class="gripcard" role="dialog" aria-label="Griff" data-testid="grip" hidden></div>
   <div class="player" role="region" aria-label="Bedienung">
