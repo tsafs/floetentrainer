@@ -1,22 +1,11 @@
 // Gemeinsame Bausteine der Oberfläche.
 
-import type { BandResult, BandSession } from "../srs/band";
-import type { Session, SessionResult } from "../srs/session";
 import type { AppData } from "../store/data";
 
 export interface Ctx {
   data: AppData;
   save(): void;
   go(hash: string): void;
-  today(): string;
-  session: Session | null;
-  /** Spielen: laufendes Notenband (docs/app-notenband.md) */
-  band: BandSession | null;
-  lastResult: SessionResult | BandResult | null;
-  /** Vom Stimmgerät/Spielen: Mikrofon-Fehler für die Hilfeseite */
-  micError: string | null;
-  /** Wohin nach erteilter Mikrofon-Erlaubnis */
-  micRetry: (() => Promise<unknown>) | null;
   saveFailed: boolean;
 }
 
@@ -60,7 +49,7 @@ export function topbar(title: string, back = "#/", menu = true): string {
   return `<header class="topbar"><a class="iconbtn" href="${back}" aria-label="Zurück">${ICON_BACK}</a><h1>${title}</h1>${menu ? menuSlot() : "<span></span>"}</header>`;
 }
 
-/** „1 Karte“ / „5 Karten“ */
+/** „1 Lied“ / „5 Lieder“ */
 export function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }

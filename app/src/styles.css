@@ -239,9 +239,6 @@ svg.acc {
   fill: var(--wood-dark);
   stroke: var(--wood-line);
 }
-.flute .fl {
-  stroke: var(--wood-line);
-}
 .flute .hx {
   fill: var(--hole);
 }
@@ -454,107 +451,9 @@ svg.acc {
   font-style: italic;
   color: var(--soft);
 }
-
-/* ---------------------------------------------------------------- Startseite */
-.home {
-  gap: 22px;
-}
-.home h1 {
-  font-size: 2rem;
-  line-height: 1.1;
-}
-/* Titel und Platz für den Menüknopf in einer Zeile (der Knopf selbst steht in der Bildschirmecke) */
-.homehead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: -12px;
-}
-.today {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-}
-.stat {
-  display: grid;
-  gap: 2px;
-  align-content: start;
-}
-.num {
-  font-size: 2.9rem;
-  line-height: 1;
-  font-weight: 500;
-}
-.lbl {
-  font-style: italic;
-  color: var(--soft);
-}
-.week {
-  display: flex;
-  gap: 7px;
-  padding-bottom: 3px;
-}
-.week span {
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  font-size: 0.72rem;
-  color: var(--soft);
-}
-.week span::before {
-  content: "";
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 1.3px solid var(--ink);
-}
-.week span.on::before {
-  background: var(--ink);
-}
-.week span.now::before {
-  box-shadow:
-    0 0 0 2.5px var(--paper),
-    0 0 0 3.8px var(--line);
-}
-/* Tonleiter: alle Töne nach Höhe auf einer wischbaren Notenzeile (ui/ladder.ts), darunter die Karte zum
-   gewählten Ton. Farben je Spalte über --c: gelernt Tinte, unsicher Rot, nächste Stufe Blau, wartend Grau. */
-.scale {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  min-width: 0;
-}
 .ladder {
   position: relative;
   margin: 0 -20px;
-}
-.home .ladder::before {
-  content: "";
-  position: absolute;
-  left: 20px;
-  right: 20px;
-  top: 0;
-  border-top: 1px solid var(--line);
-}
-.ladhead {
-  position: absolute;
-  left: 20px;
-  right: 20px;
-  top: 9px;
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  pointer-events: none;
-  z-index: 1;
-}
-.ladhead b {
-  font-weight: 500;
-  font-size: 1.05rem;
-}
-.ladhead .soft {
-  font-size: 0.9rem;
 }
 .ladstrip {
   overflow-x: auto;
@@ -597,15 +496,6 @@ svg.acc {
   cursor: pointer;
   outline: none;
 }
-.lc.weak {
-  --c: var(--err);
-}
-.lc.next {
-  --c: var(--mark);
-}
-.lc.wait {
-  --c: var(--ghost);
-}
 .lc .nh {
   fill: var(--c);
 }
@@ -613,37 +503,8 @@ svg.acc {
   stroke: var(--staff);
   stroke-width: 1;
 }
-.lc.wait .led {
-  stroke: var(--ghost);
-}
 .lc .nm {
   fill: var(--c);
-}
-.lc.wait .nm,
-.lc .st {
-  fill: var(--ghost-ink);
-  font-style: italic;
-}
-.lc.wait .nm {
-  font-style: normal;
-}
-.lc.next .st {
-  fill: var(--mark);
-}
-.lc .bt {
-  fill: var(--track);
-}
-.lc .bl {
-  fill: var(--c);
-}
-.lc .bp {
-  fill: var(--play);
-}
-.lc .bk {
-  fill: var(--soft);
-}
-.ladder .band {
-  fill: var(--neutral-tint);
 }
 .lc .hl {
   fill: var(--mark-tint);
@@ -663,182 +524,18 @@ svg.acc {
   stroke: var(--mark);
   stroke-width: 2;
 }
-.lc.next .nh,
-.lc.next .nm {
-  animation: breathe 2.6s ease-in-out infinite;
-}
 @keyframes breathe {
   50% {
     opacity: 0.45;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lc.next .nh,
-  .lc.next .nm {
-    animation: none;
-  }
   .lc .hl {
     transition: none;
   }
 }
-
-/* Karte zum gewählten Ton (führt zur Tonseite) */
-.notecard {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) 12px;
-  gap: 5px 12px;
-  align-items: center;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 9px 12px 10px 10px;
-  background: var(--btn);
-  color: inherit;
-  text-decoration: none;
-}
-.notecard > :not(.grip):not(.chev) {
-  grid-column: 2;
-}
-.notecard .grip {
-  grid-row: 1 / span 3;
-  height: 80px;
-  display: grid;
-  justify-items: center;
-}
-.notecard .grip.later {
-  opacity: 0.5;
-}
-.notecard .top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-.notecard .top strong {
-  font-size: 1.45rem;
-  font-weight: 500;
-  line-height: 1;
-}
-.notecard .top .soft {
-  font-size: 0.85rem;
-  text-align: right;
-}
-.notecard .chev {
-  grid-column: 3;
-  grid-row: 1 / span 3;
-  color: var(--soft);
-  font-size: 1.3rem;
-}
-.notecard .tip,
-.notecard .msg {
-  font-size: 0.86rem;
-  line-height: 1.3;
-}
-.notecard .msg {
-  color: var(--soft);
-  font-style: italic;
-}
-.notecard .msg em,
-.tonepage .msg em {
-  color: var(--ink);
-  font-style: normal;
-}
-/* Punkte-Zeilen: Balken 0–10 mit Strich bei 8 (sitzt) */
-.pts {
-  display: grid;
-  grid-template-columns: 3.6rem minmax(0, 1fr) 3.6rem;
-  gap: 4px 8px;
-  align-items: center;
-  font-size: 0.84rem;
-}
-.pts i {
-  color: var(--soft);
-}
-.pts em {
-  font-style: normal;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.pts .none {
-  grid-column: span 2;
-  color: var(--soft);
-  font-style: italic;
-}
-.pbar {
-  position: relative;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--track);
-}
-.pbar b {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--ink);
-}
-.pbar.weak b {
-  background: var(--err);
-}
-.pbar.play b {
-  background: var(--play);
-}
-.pbar::after {
-  content: "";
-  position: absolute;
-  left: var(--tick, 80%);
-  top: -3px;
-  bottom: -3px;
-  width: 1.5px;
-  border-radius: 1px;
-  background: var(--soft);
-}
 .spacer {
   flex: 1;
-}
-.home > * {
-  flex-shrink: 0;
-}
-.home > .spacer {
-  flex: 1 1 0;
-}
-.home.dense {
-  gap: 14px;
-}
-.home.dense .notecard .tip {
-  display: none;
-}
-.home.denser .notecard {
-  display: none;
-}
-.actions {
-  display: grid;
-  gap: 12px;
-}
-.actions button {
-  border-radius: 16px;
-  padding: 12px 0 13px;
-  display: grid;
-  text-align: center;
-  font-size: 1.4rem;
-  line-height: 1.15;
-  min-height: 64px;
-}
-.actions small {
-  font-size: 0.9rem;
-  font-style: italic;
-}
-.actions .main {
-  background: var(--primary);
-  color: var(--paper);
-}
-.actions .main small {
-  color: var(--on-ink-soft);
-}
-.actions .alt {
-  border: 1.2px solid var(--ink);
-}
-.actions .alt small {
-  color: var(--soft);
 }
 .banner {
   border-radius: 12px;
@@ -847,326 +544,10 @@ svg.acc {
   padding: 10px 14px;
   font-style: italic;
 }
-
-/* ---------------------------------------------------------------- Übung */
-.prac {
-  gap: 14px;
-}
-.barrow {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 14px;
-  min-height: 40px;
-}
-.barrow .iconbtn {
-  margin: -4px 0 -4px -12px;
-}
-.bar {
-  height: 3px;
-  background: var(--track);
-  border-radius: 2px;
-  overflow: hidden;
-}
-.bar i {
-  display: block;
-  height: 100%;
-  background: var(--ink);
-  transition: width 0.3s;
-}
-.count {
-  font-style: italic;
-  color: var(--soft);
-  white-space: nowrap;
-}
-.stage {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  container-type: size;
-}
-.stage .staff {
-  width: 100%;
-  max-width: 340px;
-  height: auto;
-  max-height: calc(100cqh - 2.6rem);
-  flex: 0 1 auto;
-}
-.stage .flute {
-  height: min(230px, calc(100cqh - 2.8rem));
-}
-.q {
-  font-size: 1.3rem;
-  text-align: center;
-  line-height: 1.2;
-}
-/* Die Notenzeile hat eine feste Höhe (svh: ändert sich nicht, wenn die Adressleiste ein-/ausfährt) und
-   wird nur auf sehr kleinen Bildschirmen kleiner. Die Antworten sitzen unten. Was nach dem Antworten
-   erscheint, liegt über den Antworten (.slot) – so verschiebt und skaliert sich nichts. */
-.prac .stage {
-  flex: 0 1 clamp(190px, 34svh, 320px);
-}
-.answer {
-  display: grid;
-  gap: 12px;
-  flex: 0 0 auto;
-  margin-top: auto;
-  position: relative;
-}
-/* Antwortknöpfe immer in einer Zeile, höchstens 5 (docs/app-uebungen.md) */
-.btns {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: 10px;
-}
-.btns button {
-  position: relative;
-  background: var(--btn);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  height: 64px;
-  font-size: 1.8rem;
-  line-height: 1;
-  transition:
-    opacity 0.2s,
-    background-color 0.2s;
-  min-width: 0;
-}
-.btns.fing button {
-  height: clamp(112px, 21vh, 176px);
-  padding: 10px 0;
-  display: grid;
-  place-items: center;
-}
-/* Notenbilder in einer Zeile: wenig Abstand und Rand, damit die schmalen Notenzeilen möglichst groß bleiben */
-.btns.staffs {
-  gap: 6px;
-}
-.btns.staffs button {
-  height: clamp(80px, 13vh, 112px);
-  padding: 2px;
-  display: grid;
-  place-items: center;
-}
-.btns.staffs .staff {
-  height: 100%;
-  width: auto;
-  max-width: 100%;
-}
-.btns .right {
-  border-color: var(--ok);
-  box-shadow: inset 0 0 0 1.5px var(--ok);
-}
-.prac.ok .btns .right {
-  background: var(--ok-tint);
-}
-.btns .okmark {
-  position: absolute;
-  top: -8px;
-  right: -8px;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--ok);
-  color: var(--paper);
-}
-.btns .dim {
-  opacity: 0.4;
-}
-.btns button:disabled {
-  cursor: default;
-  /* Nach „Richtig“: ein Tipp auf die (gesperrten) Antworten soll wie überall sonst weiterschalten.
-     Gesperrte Knöpfe schlucken den Klick sonst, man tippt nochmal – und trifft die nächste Karte. */
-  pointer-events: none;
-}
-.idkrow {
-  display: flex;
-  justify-content: center;
-  margin: -6px 0 -10px;
-  min-height: 48px;
-}
-/* Tonfolge beim Lesen: „Weiß nicht“ mittig wie auf den Karten, „Vertippt“ ganz links (wie im Fehlerfeld) */
-.idkrow.three {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  column-gap: 8px;
-}
-.idkrow.three .typo {
-  justify-self: start;
-}
-/* „Richtig“ steht anstelle von „Weiß nicht“ (auch über alle drei Spalten) */
-.idkrow.three .okline {
-  grid-column: 1 / -1;
-  justify-self: center;
-}
-/* „Richtig“ steht anstelle von „Weiß nicht“ */
-.okline {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 48px;
-  color: var(--ok);
-  font-size: 1.25rem;
-  animation: fb-in 0.18s ease-out;
-}
-.okline .name {
-  color: var(--ink);
-  font-size: 1.6rem;
-  font-weight: 500;
-  line-height: 1;
-  margin-left: 4px;
-}
-/* „Falsch“ legt sich über die Antworten; ist es höher, wächst es nach oben in den freien Platz */
-.slot {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  min-height: 100%;
-  z-index: 2;
-  display: grid;
-  align-content: end;
-  gap: 12px;
-  background: var(--paper);
-  animation: fb-in 0.18s ease-out;
-}
-.slot:empty {
-  display: none;
-}
-/* Beim Spielen bleibt „Ich höre“ sichtbar: das Feld steht darüber */
-.anchor {
-  position: relative;
-  height: 0;
-  margin-bottom: -12px;
-}
-.anchor .slot {
-  bottom: 12px;
-  min-height: 0;
-}
 @keyframes fb-in {
   from {
     opacity: 0;
   }
-}
-.panel {
-  border-radius: 16px;
-  padding: 14px 18px;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 6px 20px;
-  align-items: center;
-}
-.panel.ok {
-  background: var(--ok-tint);
-}
-.panel.err {
-  background: var(--err-tint);
-}
-.panel.neutral {
-  background: var(--neutral-tint);
-}
-.panel .txt {
-  display: grid;
-  gap: 8px;
-  align-content: center;
-  min-width: 0;
-}
-.panel .fl {
-  height: clamp(118px, 21vh, 168px);
-}
-.panel .fl .staff {
-  height: 100%;
-  width: auto;
-}
-.panel .fl.st {
-  height: clamp(92px, 14vh, 118px);
-}
-.panel .head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 1.3rem;
-  font-weight: 500;
-  line-height: 1.1;
-}
-.panel.ok .head {
-  color: var(--ok);
-}
-.panel.err .head {
-  color: var(--err);
-}
-.panel .name {
-  font-size: 3rem;
-  line-height: 1;
-  font-weight: 500;
-  padding-top: 0.15em;
-}
-.panel .sub {
-  font-style: italic;
-  line-height: 1.3;
-}
-.panel .tip {
-  line-height: 1.3;
-  color: var(--soft);
-  font-style: italic;
-}
-.go {
-  background: var(--primary);
-  color: var(--paper);
-  border-radius: 14px;
-  height: 56px;
-  font-size: 1.3rem;
-  width: 100%;
-}
-.prac.err .btns,
-.prac.err .idkrow {
-  visibility: hidden;
-}
-/* Tonfolge (docs/app-tonfolgen.md): eine breite Notenzeile mit allen Noten, darunter die Namen.
-   Die aktuelle Note hat einen feinen Strich darunter; getroffen/richtig grün, falsch rot. */
-.prac.kind-folge .stage .staff {
-  max-width: min(100%, 600px);
-}
-.staff.seq .seqcur {
-  stroke: var(--soft);
-  stroke-linecap: round;
-  visibility: hidden;
-}
-.staff.seq .sn.cur .seqcur {
-  visibility: visible;
-}
-.staff.seq .sl {
-  stroke: none;
-  fill: var(--ink);
-  font-weight: 500;
-}
-.staff.seq .sn.hit .nh,
-.staff.seq .sn.hit .sl {
-  fill: var(--ok);
-}
-.staff.seq .sn.miss .nh,
-.staff.seq .sn.miss .sl {
-  fill: var(--err);
-}
-.prac.kind-folge .q.warn {
-  color: var(--err);
-}
-.prac.kind-folge .q.hint {
-  color: var(--soft);
-  font-style: italic;
-}
-.btns button.tap-ok {
-  animation: tap-ok 0.35s ease-out;
-}
-.btns button.tap-err {
-  animation: tap-err 0.35s ease-out;
 }
 @keyframes tap-ok {
   from {
@@ -1177,209 +558,6 @@ svg.acc {
   from {
     background: var(--err-tint);
   }
-}
-.panel .names {
-  font-size: 1.7rem;
-  line-height: 1.15;
-  font-weight: 500;
-  padding-top: 0.15em;
-}
-.panel .names .bad {
-  color: var(--err);
-}
-/* Noten → Griffe, Fehlerfeld: die richtigen Griffe klein nebeneinander, darunter die Namen */
-.panel .grips {
-  display: flex;
-  justify-content: center;
-  gap: 14px;
-}
-.panel .grips .g {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  font-size: 1.35rem;
-  font-weight: 500;
-  line-height: 1;
-}
-.panel .grips .flute {
-  height: clamp(72px, 12vh, 104px);
-  width: auto;
-}
-.panel .grips .bad {
-  color: var(--err);
-}
-/* Griffbilder → Namen: die Folge als Reihe von Griffbildern, darunter Strich (aktuell) und getippter Name */
-.gseq {
-  display: flex;
-  justify-content: center;
-  gap: clamp(10px, 4vw, 26px);
-  padding: 4px 0;
-}
-.gseq .sn {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-}
-.gseq .flute {
-  height: clamp(110px, 20vh, 160px);
-  width: auto;
-}
-.gseq .seqcur {
-  display: block;
-  width: 26px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--soft);
-  visibility: hidden;
-}
-.gseq .sn.cur .seqcur {
-  visibility: visible;
-}
-.gseq .sl {
-  min-height: 1.2em;
-  font-size: 1.5rem;
-  font-weight: 500;
-  line-height: 1;
-}
-.gseq .sn.hit .sl {
-  color: var(--ok);
-}
-.gseq .sn.miss .sl {
-  color: var(--err);
-}
-/* Fehlerfeld: alles mittig. Mit Bild (Griff- und Griff→Note-Karten) stehen Bild und Name als Gruppe
-   mittig nebeneinander, sonst nur der Text. */
-.panel.center {
-  justify-content: center;
-  text-align: center;
-}
-.panel.center.solo {
-  grid-template-columns: 1fr;
-}
-.panel.center .txt {
-  justify-items: center;
-}
-.panel.center .head {
-  justify-content: center;
-}
-.gorow {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.gorow .textbtn {
-  flex: 0 0 auto;
-}
-.okline .listenbtn {
-  margin-left: 10px;
-}
-
-.prac.ok .listen {
-  border-color: var(--ok);
-  box-shadow: inset 0 0 0 1.5px var(--ok);
-}
-
-/* Hören */
-.listen {
-  display: grid;
-  grid-template-columns: auto auto 1fr;
-  align-items: baseline;
-  gap: 4px 12px;
-  min-height: 64px;
-  padding: 10px 16px;
-  border-radius: 14px;
-  border: 1px solid var(--line);
-  background: var(--btn);
-}
-.listen .hl {
-  font-style: italic;
-  color: var(--soft);
-}
-.listen .heard {
-  font-size: 1.8rem;
-  line-height: 1;
-  min-width: 2.4em;
-}
-.listen .cents {
-  font-style: italic;
-  color: var(--soft);
-  justify-self: end;
-  font-variant-numeric: tabular-nums;
-}
-.meter {
-  grid-column: 1 / -1;
-  position: relative;
-  height: 10px;
-}
-.meter::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 4px;
-  height: 2px;
-  background: var(--track);
-  border-radius: 1px;
-}
-.meter::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 0;
-  width: 1.5px;
-  height: 10px;
-  background: var(--soft);
-}
-.meter i {
-  position: absolute;
-  top: 1px;
-  width: 8px;
-  height: 8px;
-  margin-left: -4px;
-  border-radius: 50%;
-  background: var(--ink);
-  transition: left 0.08s linear;
-}
-.meter.in i {
-  background: var(--ok);
-}
-.meter.off i {
-  display: none;
-}
-
-/* Vorstellung */
-.intro .panel {
-  grid-template-columns: auto 1fr;
-}
-.intro .newtag {
-  font-style: italic;
-  color: var(--soft);
-}
-
-/* ---------------------------------------------------------------- Sitzungsende */
-.summary {
-  gap: 22px;
-}
-.summary .num {
-  font-size: 3.4rem;
-}
-.summary .block {
-  display: grid;
-  gap: 4px;
-}
-.summary .block .v {
-  font-size: 1.5rem;
-}
-.summary .new {
-  border-radius: 16px;
-  background: var(--ok-tint);
-  padding: 14px 18px;
-  display: grid;
-  gap: 4px;
-}
-.summary .new .v {
-  font-size: 1.6rem;
-  font-weight: 500;
 }
 
 /* ---------------------------------------------------------------- Unterseiten */
@@ -1397,15 +575,6 @@ svg.acc {
   font-style: italic;
   color: var(--soft);
   line-height: 1.35;
-}
-/* Kapitelkarten der Liederliste (songs.ts: class="card chap") */
-.chap {
-  margin: 2px 0 0;
-  line-height: 1.35;
-}
-.chap a,
-.summary .new a {
-  color: inherit;
 }
 
 /* Grifftabelle: eine Notenzeile mit Griffbildern darunter (ui/ladder.ts) */
@@ -1432,61 +601,6 @@ svg.acc {
 .lc .alt {
   fill: var(--soft);
   font-style: italic;
-}
-.lc.wait .flute {
-  opacity: 0.45;
-}
-
-/* Stimmgerät */
-.tuner {
-  gap: 14px;
-}
-.tuner .stage .staff {
-  max-width: 360px;
-}
-/* Flöte und ihr Stimmton, dezent unter dem Titel */
-.tunerfl {
-  margin: -10px 0 0;
-  font-style: italic;
-  font-size: 0.92rem;
-  line-height: 1.25;
-}
-.tunerrow {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 20px;
-  align-items: center;
-}
-.tunerrow .fl {
-  height: 150px;
-}
-.tunerrow .nmbig {
-  font-size: 3.4rem;
-  line-height: 1;
-  font-weight: 500;
-  min-height: 1.1em;
-  padding-top: 0.15em;
-}
-.tunerrow .ct {
-  font-style: italic;
-  color: var(--soft);
-  font-variant-numeric: tabular-nums;
-}
-.tuner .meter {
-  height: 14px;
-}
-.tuner .meter i {
-  width: 12px;
-  height: 12px;
-  margin-left: -6px;
-  /* weich nachgleiten (die Werte sind schon geglättet, src/ui/tuner.ts); kurz, damit nichts hinterherhinkt */
-  transition: left 0.1s ease-out;
-}
-.tuner .meter::before {
-  top: 6px;
-}
-.tuner .meter::after {
-  height: 14px;
 }
 
 /* Einstellungen */
@@ -1569,12 +683,6 @@ svg.acc {
 .msg.err {
   color: var(--err);
 }
-.steps-list {
-  margin: 0;
-  padding-left: 1.3em;
-  display: grid;
-  gap: 6px;
-}
 
 /* ---------------------------------------------------------------- Tonseite (ui/tone.ts) */
 .tonepage {
@@ -1595,9 +703,6 @@ svg.acc {
   grid-column: 2;
   grid-row: 1 / span 3;
   height: 200px;
-}
-.tstatus {
-  font-size: 0.95rem;
 }
 .tbtns {
   display: flex;
@@ -1637,18 +742,10 @@ svg.acc {
 .tsec p {
   line-height: 1.35;
 }
-.tsec .msg {
-  color: var(--soft);
-  font-style: italic;
-}
 .tsec .extra {
   color: var(--soft);
   font-style: italic;
   font-size: 0.92rem;
-}
-.tsec .pts {
-  font-size: 0.95rem;
-  grid-template-columns: 4.2rem minmax(0, 1fr) 4.2rem;
 }
 .tnav {
   display: flex;
@@ -1670,147 +767,6 @@ svg.acc {
     max-width: 980px;
     padding: max(12px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
       max(24px, env(safe-area-inset-left));
-  }
-  .home {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    column-gap: 36px;
-    row-gap: 12px;
-    grid-template-areas: "title act" "today act" "scale act";
-    grid-template-rows: auto 1fr auto;
-  }
-  .homehead {
-    grid-area: title;
-    margin-bottom: 0;
-    min-height: 48px; /* Titel auf Höhe des Menüknopfs */
-  }
-  /* quer steht der Titel links; der Knopf sitzt trotzdem in der Bildschirmecke */
-  .homehead .menuslot {
-    display: none;
-  }
-  .home h1 {
-    font-size: 1.7rem;
-  }
-  .today {
-    grid-area: today;
-    align-self: start;
-  }
-  .home .scale {
-    grid-area: scale;
-  }
-  /* quer keine Karte: Tippen auf einen Ton führt gleich zur Tonseite */
-  .home .spacer,
-  .home .notecard {
-    display: none;
-  }
-  .home .banner {
-    display: none;
-  }
-  .actions {
-    grid-area: act;
-    align-content: center;
-  }
-  .num {
-    font-size: 2.5rem;
-  }
-
-  .prac {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: auto minmax(0, 1fr);
-    column-gap: 32px;
-    row-gap: 6px;
-  }
-  .barrow {
-    grid-column: 1 / -1;
-  }
-  .stage .staff {
-    max-width: none;
-  }
-  .q {
-    font-size: 1.15rem;
-  }
-  .answer {
-    align-content: center;
-    min-height: 0;
-    margin-top: 0;
-  }
-  .slot {
-    align-content: center;
-  }
-  /* Spielen: über „Ich höre“ ist hier zu wenig Platz – das Feld deckt die ganze Antwortspalte */
-  .anchor {
-    position: static;
-  }
-  .anchor .slot {
-    bottom: 0;
-    min-height: 100%;
-  }
-  .btns button {
-    height: 58px;
-    font-size: 1.55rem;
-  }
-  .btns.fing button {
-    height: min(200px, calc(100vh - 170px));
-  }
-  .btns.staffs button {
-    height: min(120px, calc(100vh - 190px));
-  }
-  .panel {
-    padding: 12px 16px;
-  }
-  .panel .fl {
-    height: min(132px, calc(100vh - 210px));
-  }
-  .panel .name {
-    font-size: 2.4rem;
-  }
-  .panel .head {
-    font-size: 1.15rem;
-  }
-  .panel .sub,
-  .panel .tip {
-    font-size: 0.92rem;
-    line-height: 1.25;
-  }
-  .panel .txt {
-    gap: 5px;
-  }
-  .go {
-    height: 50px;
-  }
-  .listen {
-    min-height: 56px;
-  }
-
-  .tuner {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: auto auto minmax(0, 1fr);
-    column-gap: 32px;
-  }
-  .tuner .topbar,
-  .tuner .tunerfl {
-    grid-column: 1 / -1;
-    margin-bottom: 0;
-  }
-  .tuner .tunerfl {
-    margin-top: -12px;
-  }
-  .tuner .side {
-    align-self: center;
-    display: grid;
-    gap: 12px;
-  }
-  .tunerrow .fl {
-    height: min(150px, calc(100vh - 160px));
-  }
-}
-
-@media (min-height: 521px) {
-  .tuner .side {
-    display: grid;
-    gap: 14px;
   }
 }
 
@@ -1906,106 +862,6 @@ svg.bm {
 .nb {
   white-space: nowrap;
 }
-
-/* Liederliste: Abschnitte als Karten mit getönter Kopfzeile, über die Kopfzeile ein- und ausklappbar */
-.songlist {
-  gap: 0;
-}
-.songlist .topbar {
-  margin-bottom: 0;
-}
-.songlist .intro {
-  margin: 0 2px 16px;
-  font-size: 0.95rem;
-}
-.songlist .msg {
-  margin: -6px 2px 14px;
-}
-.songlist .card {
-  display: block;
-  margin-bottom: 14px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--btn);
-  overflow: hidden;
-}
-.cardh {
-  margin: 0;
-  font: inherit;
-}
-.cardhd {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: baseline;
-  column-gap: 10px;
-  width: 100%;
-  min-height: 60px;
-  padding: 11px 14px 10px 16px;
-  background: var(--neutral-tint);
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  color: var(--ink);
-  transition: border-color 0.24s;
-}
-.card.closed .cardhd {
-  border-bottom-color: transparent;
-}
-.cardhd:focus-visible {
-  outline: 2px solid var(--mark);
-  outline-offset: -3px;
-  border-radius: 15px;
-}
-.cardhd .ct {
-  font-weight: 500;
-  font-size: 1.15rem;
-  line-height: 1.2;
-}
-.cardhd .cn {
-  font-style: italic;
-  color: var(--soft);
-  font-size: 0.9rem;
-  white-space: nowrap;
-}
-.cardhd .chev {
-  align-self: center;
-  stroke: var(--soft);
-  transition: transform 0.24s ease;
-}
-.card.closed .chev {
-  transform: rotate(-90deg);
-}
-.cardhd .cs {
-  grid-column: 1 / 3;
-  margin-top: 2px;
-  font-style: italic;
-  color: var(--soft);
-  font-size: 0.88rem;
-  line-height: 1.25;
-}
-/* Aufklappen: Höhe über grid-template-rows (0fr ↔ 1fr), zugeklappt unsichtbar und nicht erreichbar */
-.cardbody {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 0.24s ease, visibility 0.24s;
-}
-.card.closed .cardbody {
-  grid-template-rows: 0fr;
-  visibility: hidden;
-}
-.cardin {
-  min-height: 0;
-  overflow: hidden;
-  padding: 0 16px;
-}
-.cardin > .help {
-  margin: 0;
-  padding: 12px 0;
-  font-size: 0.95rem;
-}
-.cardin > .help + .help,
-.cardin > ul + .help {
-  padding-top: 0;
-}
 .addrow {
   display: flex;
   align-items: center;
@@ -2021,33 +877,6 @@ svg.bm {
 .addrow svg {
   stroke: currentColor;
   flex: none;
-}
-.songlist .grp {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 10px 4px 12px;
-  font-style: italic;
-  color: var(--soft);
-}
-.songlist .grp::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--line);
-}
-@media (prefers-reduced-motion: reduce) {
-  .okline,
-  .slot {
-    animation: none;
-  }
-  .cardbody,
-  .cardhd,
-  .cardhd .chev,
-  .meter i,
-  .tuner .meter i {
-    transition: none;
-  }
 }
 ul.songs {
   list-style: none;
@@ -2078,11 +907,6 @@ ul.songs li + li {
 .songhead .ts {
   font-size: 1.12em;
 }
-.songrow .miss {
-  font-size: 0.9rem;
-  font-style: italic;
-  color: var(--soft);
-}
 
 /* Liedseite */
 .songpage {
@@ -2091,6 +915,8 @@ ul.songs li + li {
   padding-bottom: calc(var(--ph, 140px) + 36px);
 }
 .songhead {
+  grid-template-columns: auto 1fr auto auto;
+  gap: 4px 6px;
   align-items: start;
   margin-bottom: 0;
 }
@@ -2106,34 +932,6 @@ ul.songs li + li {
   font-size: 0.95rem;
   color: var(--soft);
   font-style: italic;
-}
-/* Umschalter „Anhören | Mitspielen“ */
-.songpage .modes {
-  grid-template-columns: 1fr 1fr;
-  border-radius: 25px;
-}
-.modes button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 48px;
-  font-size: 1.08rem;
-}
-.modes button svg {
-  stroke: currentColor;
-  flex: none;
-}
-.modes button[aria-selected="true"] {
-  background: var(--primary);
-  color: var(--paper);
-}
-/* während des Mitspielens gesperrt: die gewählte Art bleibt kräftig, die andere tritt zurück */
-.modes button:disabled {
-  cursor: default;
-}
-.modes button:disabled:not([aria-selected="true"]) {
-  opacity: 0.4;
 }
 .songpage .hint {
   margin-top: -4px;
@@ -2203,9 +1001,9 @@ ul.songs li + li {
   margin-top: 8px;
 }
 
-/* Bedienleiste: im Hochformat unten fest. Kein Griffbild (nur der kleine Name der Note): knapp,
-   damit viele Noten sichtbar bleiben. Anhören: links Abspielen, daneben Name/Takt über dem Tempo,
-   rechts das Metronom. */
+/* Bedienleiste: im Hochformat unten fest, knapp, damit viele Noten sichtbar bleiben.
+   Oben: Abspielen, Name/Takt, Tempo. Darunter: Klang (Melodie · Metronom · still), Metronom zur Melodie,
+   Wiederholen, Schneller werden. */
 .player {
   position: fixed;
   left: 0;
@@ -2214,26 +1012,85 @@ ul.songs li + li {
   z-index: 5;
   background: var(--paper);
   border-top: 1px solid var(--line);
-  padding: 8px max(20px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
-}
-.pin {
-  max-width: 720px;
-  margin: 0 auto;
+  padding: 8px max(16px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 6px;
+}
+.prow,
+.prow2 {
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+}
+.prow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   grid-template-areas:
-    "play info metro"
-    "play tempo metro";
+    "play info"
+    "play tempo";
   column-gap: 14px;
-  row-gap: 0;
   align-items: center;
+}
+.prow2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.prow2 .seg.sound {
+  flex: 1;
+  min-width: 0;
+}
+.seg.sound button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 42px;
+  padding: 0 6px;
+  font-size: 0.92rem;
+}
+.seg.sound svg,
+.tog svg {
+  stroke: currentColor;
+  fill: currentColor;
+  flex: none;
+}
+.seg.sound svg path[fill="none"],
+.tog svg path[fill="none"] {
+  fill: none;
+}
+@media (max-width: 400px) {
+  .seg.sound button span {
+    display: none;
+  }
+}
+.tog {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  border: 1.2px solid var(--line);
+  display: grid;
+  place-items: center;
+  color: var(--soft);
+}
+.tog[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+.tog:disabled {
+  opacity: 0.35;
+}
+.tog[hidden] {
+  display: none;
 }
 .pinfo {
   grid-area: info;
   display: flex;
   align-items: baseline;
   gap: 2px 12px;
-  min-height: 26px;
+  min-height: 24px;
   min-width: 0;
 }
 .pname {
@@ -2255,7 +1112,8 @@ ul.songs li + li {
   font-style: normal;
 }
 .pcount i.on {
-  color: var(--soft);
+  color: var(--mark);
+  font-weight: 500;
 }
 .pstat {
   flex: 1;
@@ -2314,7 +1172,7 @@ ul.songs li + li {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 32px;
+  height: 30px;
   margin: 0;
   background: none;
   touch-action: pan-y;
@@ -2350,221 +1208,142 @@ ul.songs li + li {
   outline-offset: 2px;
   border-radius: 4px;
 }
-.metro {
-  grid-area: metro;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  border: 1.2px solid var(--line);
+
+/* Mitlauf: vergangene Zeilen treten zurück */
+.scorebox svg.sys {
+  transition: opacity 0.4s;
+}
+.songpage.playing .scorebox svg.sys.prev {
+  opacity: 0.55;
+}
+.songpage.playing .scorebox svg.sys.past {
+  opacity: 0.22;
+}
+.songpage.looping .hint {
+  color: var(--mark);
+}
+
+/* Griff-Fenster: schwebt über den Noten, verschiebt nichts */
+.gripcard {
+  position: fixed;
+  z-index: 8;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 12px 16px 12px 12px;
+  background: var(--btn);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 6px 24px rgba(30, 20, 10, 0.18);
+  animation: grip-in 0.14s ease-out;
+}
+.gripcard[hidden] {
+  display: none;
+}
+.gripcard .gfl svg {
+  width: auto;
+  height: 132px;
+  display: block;
+}
+.gripcard .gtxt {
   display: grid;
-  place-items: center;
+  gap: 4px;
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+.gripcard strong {
+  font-size: 1.5rem;
+  font-weight: 500;
+}
+.gripcard .glink {
+  font-size: 0.88rem;
   color: var(--soft);
+  font-style: italic;
 }
-.metro svg {
-  stroke: currentColor;
-  fill: currentColor;
-}
-.metro[aria-pressed="true"] {
-  background: var(--primary);
-  border-color: var(--ink);
-  color: var(--paper);
-}
-
-/* Querformat (Handy): Noten links, rechts eine Spalte mit dem Umschalter oben und der Bedienleiste */
-@media (orientation: landscape) and (max-height: 520px) {
-  .songpage {
-    max-width: none;
-    margin: 0;
-    padding-right: calc(272px + max(24px, env(safe-area-inset-right)));
-    padding-bottom: 28px;
-  }
-  /* Umschalter links neben dem Menüknopf (der steht immer in der Bildschirmecke); dafür ohne Symbole */
-  .songpage .modes {
-    position: fixed;
-    z-index: 6;
-    top: max(12px, env(safe-area-inset-top));
-    right: calc(var(--menu-right) + 52px);
-    width: calc(272px - 18px - 52px - var(--menu-right));
-  }
-  .modes button {
-    font-size: 1rem;
-    gap: 6px;
-  }
-  .songpage .modes button svg {
-    display: none;
-  }
-  .songpage .hint {
-    margin-top: 0;
-  }
-  .player {
-    left: auto;
-    top: 0;
-    width: 272px;
-    border-top: 0;
-    border-left: 1px solid var(--line);
-    padding: calc(max(12px, env(safe-area-inset-top)) + 62px) max(18px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) 18px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-  }
-  .pin {
-    width: 100%;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      "info info info"
-      "tempo tempo tempo"
-      "play . metro";
-    row-gap: 10px;
-  }
-  .pinfo {
-    min-height: 40px;
-  }
-  .pname {
-    font-size: 1.8rem;
-  }
-}
-
-/* ---------------------------------------------------------------- Mitspielen (src/ui/song-follow.ts)
-   Im Zustand .following ersetzt .fpin die Leiste fürs Anhören. Einstellen (.fset): ggf. Auswahl mit
-   „Auswahl aufheben“, Wahl der Art, Kopfhörer, darunter Tempo (nur „Im Takt“) und der große Knopf.
-   Während des Spielens (.frun) eine Zeile: Stopp, Name der Note und Hinweise, ggf. Tempo.
-   Noten im Notensatz: .hit getroffen, .miss verfehlt/falsch (die aktuelle bleibt markiert). */
-.score .hit {
-  fill: var(--ok);
-  stroke: var(--ok);
-}
-.score .miss {
-  fill: var(--err);
-  stroke: var(--err);
-}
-.score .cur.hit,
-.score .cur.miss {
+.score .gripsel {
   fill: var(--mark);
   stroke: var(--mark);
 }
-.songpage.following .pin {
+@keyframes grip-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gripcard {
+    animation: none;
+  }
+  .scorebox svg.sys {
+    transition: none;
+  }
+}
+
+/* Lesemodus (nur Querformat): schwebender Start-/Stopp-Knopf */
+.floatctl {
   display: none;
 }
-.fpin {
-  max-width: 720px;
-  margin: 0 auto;
+
+/* Querformat (Handy): Lesemodus über das ganze Bild, keine Seitenleiste */
+@media (orientation: landscape) and (max-height: 520px) {
+  .screen.songpage {
+    max-width: none;
+    margin: 0;
+    padding: max(6px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 40px max(14px, env(safe-area-inset-left));
+    gap: 6px;
+  }
+  .songpage .songhead {
+    min-height: 44px;
+  }
+  .songpage .songhead h1 {
+    font-size: 1.2rem;
+  }
+  .songpage .songhead .ttl {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding-top: 10px;
+  }
+  .songpage .songhead .meta {
+    font-size: 0.85rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .songpage .hint {
+    display: none;
+  }
+  .songpage .player {
+    display: none;
+  }
+  .floatctl {
+    display: block;
+    position: fixed;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom));
+    z-index: 6;
+    transition: opacity 0.35s, transform 0.35s;
+  }
+  .floatctl .playbtn {
+    width: 52px;
+    height: 52px;
+    box-shadow: 0 3px 14px rgba(30, 20, 10, 0.25);
+    opacity: 0.92;
+  }
+  .floatctl.away {
+    opacity: 0;
+    transform: translateY(12px);
+    pointer-events: none;
+  }
 }
-.fset {
-  display: grid;
-  gap: 6px;
+.score .cur.hit {
+  fill: var(--mark);
+  stroke: var(--mark);
 }
-.fsel {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: -4px 0 -6px;
-}
-.fsl {
-  font-size: 1.02rem;
-  white-space: nowrap;
-}
-.fmode {
-  grid-template-columns: repeat(2, 1fr);
-}
-.fmode button {
-  font-size: 1.02rem;
-}
-.fphones {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-}
-.fphones .switch {
-  margin-left: -4px;
-}
-.fphones .lab,
 .setting .lab {
   display: grid;
   line-height: 1.25;
-}
-.fphones .lab {
-  line-height: 1.15;
-}
-.fphones .lab small {
-  font-style: italic;
-  color: var(--soft);
-  font-size: 0.85rem;
-}
-.fgorow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.fgo.big {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 52px;
-  border-radius: 26px;
-  font-size: 1.12rem;
-  line-height: 1.1;
-  padding: 4px 16px;
-}
-.fgo svg {
-  fill: currentColor;
-  flex: none;
-}
-/* Tempo in Schritten: − Tempo 80 % + */
-.tstep {
-  display: flex;
-  align-items: center;
-  height: 52px;
-  flex: none;
-  border: 1px solid var(--line);
-  border-radius: 26px;
-  background: var(--btn);
-}
-.tstep button {
-  width: 44px;
-  height: 50px;
-  font-size: 1.45rem;
-  line-height: 1;
-  color: var(--ink);
-}
-.tstep button:disabled {
-  opacity: 0.3;
-}
-.tstep .tv {
-  display: grid;
-  min-width: 3.3em;
-  text-align: center;
-  line-height: 1;
-}
-.tstep small {
-  font-style: italic;
-  color: var(--soft);
-  font-size: 0.72rem;
-  margin-bottom: 3px;
-}
-.tstep output {
-  font-size: 1.02rem;
-  font-variant-numeric: tabular-nums;
-}
-/* schmale Handys: Tempo knapper, damit „Takt 5–7 mitspielen“ in eine Zeile passt */
-@media (max-width: 400px) {
-  .tstep button {
-    width: 38px;
-  }
-  .tstep .tv {
-    min-width: 2.7em;
-  }
-  .fpin.beat .fgo svg {
-    display: none;
-  }
-  .fgo.big {
-    padding: 4px 12px;
-    font-size: 1.08rem;
-  }
 }
 /* Schalter (Kopfhörer) */
 .switch {
@@ -2608,103 +1387,6 @@ ul.songs li + li {
   outline: 2px solid var(--mark);
   outline-offset: -2px;
   border-radius: 16px;
-}
-.frun {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 56px;
-}
-.frun .playbtn {
-  flex: none;
-}
-.finfo {
-  flex: 1 1 auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 12px;
-  min-width: 0;
-}
-.finfo .pstat {
-  flex: 1 1 auto;
-}
-.fwrong {
-  font-style: italic;
-  color: var(--err);
-  font-size: 0.95rem;
-  line-height: 1.2;
-}
-.fwrong:empty {
-  display: none;
-}
-
-@media (orientation: landscape) and (max-height: 520px) {
-  /* Einstellen: was nicht passt, scrollt; der große Knopf bleibt unten sichtbar */
-  .songpage.following .player {
-    justify-content: flex-end;
-  }
-  .fpin {
-    width: 100%;
-    min-height: 0;
-    max-height: 100%;
-    display: flex;
-    flex-direction: column;
-  }
-  .fset {
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    /* Zeilen nicht stauchen (die Wahl der Art hat overflow: hidden und würde sonst zusammengedrückt) */
-    grid-auto-rows: max-content;
-  }
-  /* Flöte/Verzögerung/Diagnose über dem großen Knopf, der unten stehen bleibt */
-  .fset .fmeta {
-    order: 1;
-  }
-  .fset .fgorow {
-    order: 2;
-    padding-top: 8px;
-  }
-  .fgorow {
-    position: sticky;
-    bottom: 0;
-    background: var(--paper);
-    flex-wrap: wrap;
-  }
-  .fgorow .fgo.big,
-  .fgorow .tstep {
-    flex-basis: 100%;
-  }
-  .fgorow .tstep {
-    justify-content: space-between;
-  }
-  .fsl .gw {
-    display: none;
-  }
-  .fphones .lab small {
-    font-size: 0.8rem;
-  }
-  .frun {
-    flex-wrap: wrap;
-    row-gap: 10px;
-  }
-  .frun .finfo {
-    order: -1;
-    flex-basis: 100%;
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .frun .pname {
-    font-size: 1.8rem;
-  }
-}
-
-/* ---------------------------------------------------------------- Eigene Lieder (ABC)
-   Liederliste (Kapitel „Eigene Lieder“), Seite „Lied hinzufügen“ (src/ui/own-songs.ts), Kasten auf der
-   Liedseite. Nur dieser Abschnitt gehört zur Erweiterung „Eigene Lieder“. */
-.songrow.broken .miss {
-  color: var(--err);
 }
 
 .screen.songadd {
@@ -2806,7 +1488,6 @@ ul.picks {
 .tick {
   min-height: 48px;
 }
-.pk input,
 .tick input {
   position: absolute;
   opacity: 0;
@@ -2929,550 +1610,330 @@ input:focus-visible + svg.ck {
   max-width: 540px;
 }
 
-/* ---------------------------------------------------------------- Mitspielen: Flöte, Verzögerung, Diagnose
-   (src/ui/song-follow.ts) Kleine Zeilen unter dem großen Knopf, ruhig und kursiv wie die Hinweise.
-   .fcal ersetzt beim Abgleich der Verzögerung die Leiste. */
-.fmeta {
-  display: grid;
-  gap: 0;
-  margin-top: -2px;
-  font-size: 0.86rem;
-  line-height: 1.3;
-  font-style: italic;
-  color: var(--soft);
-}
-.fline {
-  margin: 0;
-}
-.fline a,
-.fline .clear,
-.fmeta .fdiag {
-  color: var(--ink);
-  text-decoration: underline;
-  text-decoration-color: var(--line);
-  text-underline-offset: 3px;
-}
-.fline .clear,
-.fmeta .fdiag {
-  min-height: 36px;
-  padding: 2px 0;
-  font-size: inherit;
-}
-.fline .warn {
-  color: var(--err);
-}
-.fline2 {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 36px;
-}
-.fline2 .fline[hidden] + .fdiag {
-  margin-left: auto;
-}
-.fwrong.hint {
-  color: var(--soft);
-}
-.fcal {
-  display: grid;
-  gap: 10px;
-}
-.fcalhead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-.fcalhead h3 {
-  font-size: 1.15rem;
-  font-weight: 500;
-}
-.fcalfor {
-  font-style: italic;
-  color: var(--soft);
-  font-size: 0.92rem;
-  white-space: nowrap;
-}
-.fcaltext {
-  margin: 0;
-  line-height: 1.3;
-}
-.fdots {
-  display: flex;
-  justify-content: center;
-  gap: 12px;
-  padding: 6px 0;
-}
-.fdots i {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 1.2px solid var(--line);
-  transition: background 0.15s, border-color 0.15s;
-}
-.fdots i.on {
-  border-color: var(--soft);
-}
-.fdots i.hit {
-  background: var(--ok);
-  border-color: var(--ok);
-}
-.fcalval {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.fcalval .stepper output {
-  min-width: 5.2rem;
-  font-variant-numeric: tabular-nums;
-}
-.fcalbtns {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.fcalbtns .big {
-  min-height: 52px;
-  border-radius: 26px;
-  font-size: 1.08rem;
-}
-.fcalbtns .big[hidden] {
-  display: none;
-}
-.fcalbtns:has(.big[hidden]) {
-  grid-template-columns: 1fr;
-}
-
-/* ---------------------------------------------------------------- Einstellungen: Flöte (src/ui/settings.ts) */
-.flutes {
-  display: grid;
-}
-.flpick {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 56px;
-  text-align: left;
-  border-bottom: 1px solid var(--track);
-}
-.flpick i {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 1.2px solid var(--soft);
-  display: grid;
-  place-items: center;
-}
-.flpick[aria-checked="true"] i {
-  border-color: var(--ink);
-}
-.flpick[aria-checked="true"] i::after {
-  content: "";
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--ink);
-}
-.flpick .lab {
-  display: grid;
-  line-height: 1.25;
-}
-.flpick .lab small {
-  font-style: italic;
-  color: var(--soft);
-  font-size: 0.85rem;
-  display: grid;
-}
-/* Stimmton und Zahl der eingestellten Töne je eine Zeile (der Punkt nur für Vorlesehilfen) */
-.flpick .lab small .sep {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-}
-.flpick {
-  padding: 6px 0;
-}
-.fllinks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 20px;
-  margin-top: -4px;
-}
-.fllinks .clear {
-  padding-left: 0;
-}
-.flrename {
-  display: grid;
-  gap: 10px;
-}
-.flrename input {
-  font: inherit;
-  font-size: 1.15rem;
-  min-height: 52px;
-  padding: 8px 14px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--btn);
-  color: var(--ink);
-}
-.btnrow.two {
-  grid-template-columns: 1fr 1fr;
-}
-/* Stimmton der Flöte: Wahl „440 · 442 · 443 · weiß nicht“, bei bekanntem + und − */
-.seg.four {
-  grid-template-columns: repeat(3, 1fr) 1.35fr;
-}
-.seg.four button {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.fltune {
-  display: grid;
-  gap: 10px;
-  padding-bottom: 4px;
-}
-.fltune .setting {
-  border-bottom: 0;
-}
-.flhz {
-  font-size: 1.15rem;
-  white-space: nowrap;
-  padding-right: 4px;
-}
-.clear.inl {
-  min-height: 0;
-  padding: 0;
-  font-size: inherit;
-  color: var(--ink);
-}
-.fladd {
-  display: grid;
-  gap: 12px;
-  padding: 14px 16px 16px;
-  border: 1px solid var(--track);
-  border-radius: 18px;
-  background: var(--btn);
-}
-.fladd h3 {
-  margin: 0;
-  font-size: 1.1rem;
-  font-weight: 500;
-}
-.fladd input {
-  font: inherit;
-  font-size: 1.15rem;
-  min-height: 52px;
-  padding: 8px 14px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--paper);
-  color: var(--ink);
-}
-.fladd .seg {
-  background: var(--paper);
-}
-.flq {
-  margin: 0;
-  display: grid;
-  gap: 2px;
-  line-height: 1.3;
-}
-.flq small {
-  font-style: italic;
-  color: var(--soft);
-  font-size: 0.88rem;
-}
-.fladd .help {
-  margin: -2px 0 0;
-  font-size: 0.92rem;
-}
-.fladd .setting {
-  border-bottom: 0;
-  min-height: 0;
-}
-
-/* ---------------------------------------------------------------- Flöte einstellen (src/ui/flute.ts) */
-.flcal {
-  gap: 14px;
-}
-.flsub {
-  margin-top: -10px;
-}
-.calcard {
-  display: grid !important;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: center;
-  gap: 8px 18px;
-  border: 1px solid var(--track);
-  border-radius: 18px;
-  padding: 14px 16px;
-  background: var(--btn);
-}
-.calstage .staff {
-  width: 100%;
-  max-height: 170px;
-}
-.calinfo {
-  display: grid;
+/* ---------------------------------------------------------------- Liederbuch (Startseite) */
+.library {
+  max-width: 760px;
   gap: 6px;
 }
-.calinfo .nmbig {
-  font-size: 2.8rem;
-  line-height: 1;
-  font-weight: 500;
+.libhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  margin-bottom: 4px;
 }
-.calq {
-  margin: 0;
-  font-style: italic;
-  color: var(--soft);
-  line-height: 1.25;
-  font-size: 0.95rem;
+.libhead h1 {
+  font-size: 2rem;
+  font-weight: 400;
+  letter-spacing: 0.01em;
 }
-.calbar {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--track);
-  overflow: hidden;
-}
-.calbar i {
-  display: block;
-  height: 100%;
-  width: 0;
-  background: var(--ink);
-  transition: width 0.12s linear;
-}
-[data-phase="done"] .calbar i {
-  background: var(--ok);
-}
-.calstat {
-  margin: 0;
-  min-height: 2.6em;
-  line-height: 1.3;
-}
-.calstat.ok {
-  color: var(--ok);
-}
-.calstat.err {
-  color: var(--err);
-  font-style: italic;
-}
-.calbtns {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.calbtns .big {
-  min-height: 50px;
-  font-size: 1.1rem;
-}
-.calbtns .big[hidden] {
-  display: none;
-}
-.calgrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+.library h2 {
+  display: flex;
+  align-items: baseline;
   gap: 8px;
 }
-.calcell {
-  display: grid;
-  justify-items: center;
-  gap: 1px;
-  min-height: 52px;
-  padding: 5px 4px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--btn);
-}
-.calcell .nm {
-  font-size: 1.08rem;
-}
-.calcell .v {
-  font-size: 0.9rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
-}
-.calcell.none .v {
-  color: var(--soft);
-}
-.calhz {
-  margin: 2px 0 0;
-  line-height: 1.3;
-}
-.caladopt {
-  display: grid;
-  gap: 0;
-  padding: 10px 14px 4px;
-  border-radius: 14px;
-  background: var(--neutral-tint);
-}
-.caladopt p {
-  margin: 0;
-  font-style: italic;
-  color: var(--soft);
-  line-height: 1.3;
-}
-.caladopt .clear {
-  justify-self: start;
-  padding-left: 0;
-  white-space: normal;
-  text-align: left;
-}
-.calcell.cur {
-  border-color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--ink);
-}
-@media (orientation: landscape) and (max-height: 520px) {
-  .flcal {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-    align-content: start;
-    column-gap: 28px;
-    row-gap: 10px;
-  }
-  .flcal .topbar,
-  .flcal .flsub {
-    grid-column: 1 / -1;
-  }
-  .flcal .calcard,
-  .flcal .calbtns,
-  .flcal > .big {
-    grid-column: 1;
-  }
-  .flcal > section[aria-label] {
-    grid-column: 2;
-    grid-row: 3 / span 4;
-    align-self: start;
-  }
-  .calstage .staff {
-    max-height: 130px;
-  }
-}
-
-/* Stimmgerät: gespeicherter Wert der Flöte für den gehörten Ton */
-.tunerrow .flnote {
-  font-style: italic;
-  color: var(--soft);
-  font-size: 0.9rem;
-  min-height: 1.3em;
-}
-
-/* ---------------------------------------------------------------- Hören (Echo, docs/app-uebungen.md) */
-.staff.seq.echo .sn:not(.shown) > :not(.sl):not(.seqcur) {
-  visibility: hidden;
-}
-.echo .first {
-  margin: 0;
-  color: var(--soft);
-  font-style: italic;
-}
-.home .hearlink {
-  display: block;
-  text-align: center;
-  padding: 6px 0 0;
-}
-/* Abschnitt eines Stufenlieds in der Übung: kleiner Ausschnitt des Notenbilds */
-.prac .stage .snip {
-  width: 100%;
-  max-width: 600px;
-  display: flex;
-  justify-content: center;
-}
-.prac .stage .snip .score {
-  max-width: 100%;
-}
-.prac .stage .snip .score svg.sys {
-  margin: 0 auto;
-}
-
-/* ---------------------------------------------------------------- Notenband (Spielen, docs/app-notenband.md)
-   .bandview: Fenster über die ganze Breite. Darin liegen übereinander: .bandbg (Notenlinien über die ganze
-   Breite), .bandtrack (das gesetzte Band, wird per transform verschoben), .bandhead (feststehender Kopf mit
-   Schlüssel und Taktangabe auf Papier, läuft nach rechts sanft aus) und .bandmark (Lesemarke). */
-.prac.band .stage {
-  flex: 1 1 auto;
-  justify-content: center;
-}
-/* Das Band läuft über die ganze Bildschirmbreite (höchstens 960 px), mittig über die schmale Spalte hinaus */
-.bandview {
-  position: relative;
-  width: min(100vw, 960px);
-  overflow: hidden;
-  flex: 0 0 auto;
-}
-.bandview > * {
-  position: absolute;
-  top: 0;
-  left: 0;
-}
-.bandbg .sline,
-.bandhead .sline {
-  stroke: var(--staff);
-}
-.bandhead .paper {
-  fill: var(--paper);
-}
-.bandhead .fade0 {
-  stop-color: var(--paper);
-  stop-opacity: 1;
-}
-.bandhead .fade1 {
-  stop-color: var(--paper);
-  stop-opacity: 0;
-}
-.bandhead .clef {
-  fill: var(--clef);
-}
-.bandhead .tsig {
-  fill: var(--ink);
-}
-.bandtrack {
-  will-change: transform;
-}
-.bandtrack .score svg.sys {
-  overflow: visible;
-}
-.bandmark {
-  width: 2px;
-  margin-left: -1px;
-  border-radius: 1px;
-  background: var(--mark);
-  opacity: 0.28;
-  pointer-events: none;
-}
-.bandtrack .blabel {
-  position: absolute;
-  top: 0;
-  white-space: nowrap;
-  font-style: italic;
+.library h2 .cnt {
   font-size: 0.95rem;
   color: var(--soft);
-  pointer-events: none;
+  font-weight: 400;
+  font-style: italic;
 }
-.bandtrack .blabel.song {
-  color: var(--play);
+ul.tiles {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(46%, 170px), 1fr));
+  gap: 10px;
 }
-/* quer: eine Spalte (das Band braucht die Breite), „Ich höre“ und „Überspringen“ nebeneinander darunter */
-@media (orientation: landscape) and (max-height: 520px) {
-  .prac.band {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .prac.band .answer {
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    gap: 16px;
-  }
+.tile a {
+  display: grid;
+  align-content: space-between;
+  gap: 6px;
+  min-height: 84px;
+  height: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--btn);
+  color: var(--ink);
+  text-decoration: none;
 }
-.prac.band .q.warn {
-  color: var(--err);
+.tile .tt {
+  font-size: 1.12rem;
+  line-height: 1.2;
 }
-.prac.band .q.hint {
+.tile .tm {
+  font-size: 0.85rem;
   color: var(--soft);
   font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tools {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+.library section > * {
+  min-width: 0;
+}
+.search {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 23px;
+  background: var(--btn);
+  color: var(--soft);
+}
+.search svg,
+.toolbtn svg {
+  stroke: currentColor;
+  flex: none;
+}
+.search input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 1.05rem;
+  color: var(--ink);
+  outline: none;
+}
+.search:focus-within {
+  border-color: var(--ink);
+}
+.toolbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 23px;
+  color: var(--ink);
+  font-size: 1rem;
+}
+.toolbtn.active {
+  border-color: var(--ink);
+}
+.fcount:empty {
+  display: none;
+}
+.fcount {
+  min-width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--primary);
+  color: var(--paper);
+  font-size: 0.8rem;
+  font-weight: 500;
+  display: grid;
+  place-items: center;
+  padding: 0 5px;
+}
+.filters {
+  display: grid;
+  gap: 4px;
+  padding: 4px 0 10px;
+  border-bottom: 1px solid var(--track);
+  margin-bottom: 6px;
+}
+.flab {
+  font-size: 0.88rem;
+  color: var(--soft);
+  font-style: italic;
+  margin-top: 6px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  font-size: 0.95rem;
+  color: var(--ink);
+  background: var(--btn);
+}
+.chip[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--paper);
+}
+.filters .textbtn {
+  justify-self: start;
+  margin-top: 4px;
+}
+.sortrow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  font-size: 0.92rem;
+  color: var(--soft);
+  font-style: italic;
+}
+.sortrow select {
+  min-height: 40px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--btn);
+  color: var(--ink);
+  font: inherit;
+  font-style: normal;
+  font-size: 1rem;
+}
+.grouph {
+  margin: 16px 0 2px;
+  font-size: 1.02rem;
+  font-weight: 500;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 4px;
+}
+.grouph .soft {
+  font-weight: 400;
+  font-size: 0.9rem;
+}
+.songrow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.songrow > a {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  min-height: 58px;
+  padding: 9px 0 10px;
+  align-content: center;
+  color: inherit;
+  text-decoration: none;
+}
+.songrow .st {
+  font-size: 1.15rem;
+  line-height: 1.2;
+}
+.songrow .own {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  vertical-align: 0.18em;
+  color: var(--soft);
+  font-style: italic;
+}
+.songrow .sm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  font-size: 0.88rem;
+  color: var(--soft);
+}
+.songrow .sm.warn {
+  color: var(--err);
+  font-style: italic;
+}
+.songrow .cmp {
+  font-style: italic;
+  max-width: 60%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dots {
+  display: inline-flex;
+  gap: 3px;
+}
+.dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--soft);
+}
+.dots i.on {
+  background: var(--soft);
+}
+.favbtn {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--ghost);
+}
+.favbtn svg {
+  fill: none;
+  stroke: currentColor;
+}
+.favbtn[aria-pressed="true"] {
+  color: var(--play);
+}
+.favbtn[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.songhead .favbtn {
+  margin-top: 2px;
+}
+.library .empty {
+  padding: 16px 0;
+}
+.library .addrow {
+  margin: 10px 0 0;
+  border-top: 1px solid var(--line);
+}
+.library .addhelp {
+  font-size: 0.88rem;
+}
+
+/* Merkmale wählen (Lied hinzufügen, eigenes Lied ändern) */
+.metah {
+  margin-top: 10px;
+}
+.metapick {
+  display: grid;
+  gap: 4px;
+}
+.field {
+  display: grid;
+  gap: 4px;
+  font-size: 0.92rem;
+  color: var(--soft);
+  font-style: italic;
+}
+.field input {
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--btn);
+  color: var(--ink);
+  font: inherit;
+  font-style: normal;
+  font-size: 1.05rem;
+}
+.ownedit {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.listbox.by-composer .songrow .cmp {
+  display: none;
 }

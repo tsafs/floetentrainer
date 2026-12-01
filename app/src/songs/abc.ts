@@ -514,6 +514,7 @@ function readTune(src: Chunk): AbcTune {
   let number: number | null = null;
   const titles: string[] = [];
   const credit: string[] = [];
+  let composer = "";
   const stanzaLines: string[] = []; // W:-Zeilen
   let meter: TimeSig | null = null;
   let meterGiven = false;
@@ -548,6 +549,7 @@ function readTune(src: Chunk): AbcTune {
     else if (name === "Q") tempoField = { value, line: no };
     else if (name === "C" || name === "O" || name === "S") {
       if (value) credit.push(abcText(value));
+      if (name === "C" && value && !composer) composer = abcText(value);
     } else if (name === "W") stanzaLines.push(abcText(value));
     else if (name === "P") {
       if (/[A-Za-z].*[A-Za-z]|\d/.test(value)) omit(OMIT.parts);
@@ -1101,6 +1103,7 @@ function readTune(src: Chunk): AbcTune {
     range: { low, high },
   };
   if (tempo) song.tempo = tempo;
+  if (composer) song.composer = composer;
   const order = Object.values(OMIT) as string[];
   const omittedList = [...omitted]
     .sort(([a], [b]) => idx(order, a) - idx(order, b))

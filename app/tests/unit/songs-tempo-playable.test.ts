@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { stageId, unlockedNotes } from "../../src/music/levels";
 import { SONGS, songById } from "../../src/songs/library";
-import { missingHtml, playability, playabilityFor, readingNotes } from "../../src/songs/playable";
 import { BASE_TEMPO, baseTempo, beatUnit, clampPercent, defaultTempo, secPerQuarter } from "../../src/songs/tempo";
-import { defaultData } from "../../src/store/data";
 import { song } from "./songs-helpers";
 
 describe("Grundtempo", () => {
@@ -51,63 +48,3 @@ describe("Grundtempo", () => {
   });
 });
 
-describe("Spielbarkeit", () => {
-  const ids = (p: { missing: { id: string }[] }) => p.missing.map((m) => m.id);
-
-  it("spielbar, wenn alle Töne freigeschaltet sind", () => {
-    const s = song("g'4 a'4 h'2 | a'4 g'4 a'2 ||");
-    expect(playability(s, ["h1", "a1", "g1"])).toEqual({ playable: true, missing: [] });
-  });
-
-  it("fehlende Töne nach Tonhöhe sortiert und ohne Doppelte", () => {
-    const s = song("fis'4 c''4 c'4 fis'4 | g'1 ||");
-    const p = playability(s, ["g1"]);
-    expect(p.playable).toBe(false);
-    expect(ids(p)).toEqual(["c1", "fis1", "c2"]);
-    expect(missingHtml(p.missing)).toBe(
-      '<span class="nn">c<span class="o">1</span></span>, <span class="nn">fis<span class="o">1</span></span>, <span class="nn">c<span class="o">2</span></span>',
-    );
-  });
-
-  it("andere Schreibweisen zählen als ihr Partner aus der Grifftabelle", () => {
-    // dis'' im Lied, es² freigeschaltet → spielbar
-    expect(playability(song("dis''2 e''2 ||"), ["es2", "e2"]).playable).toBe(true);
-    // as' im Lied fehlt → genannt als gis¹
-    expect(ids(playability(song("as'2 g'2 ||"), ["g1"]))).toEqual(["gis1"]);
-    // ais' → b¹, des'' → cis², ges' → fis¹
-    expect(ids(playability(song("ais'4 des''4 ges'4 g'4 ||"), ["g1"]))).toEqual(["fis1", "b1", "cis2"]);
-    // freigeschaltete andere Schreibweise gilt auch für den Partner
-    expect(playability(song("es'1 ||"), ["dis1"]).playable).toBe(true);
-  });
-
-  it("Töne außerhalb c¹–c³ fehlen immer", () => {
-    const p = playability(song("h4 c'4 d'''2 ||"), unlockedNotes("lesen", 12));
-    expect(p.missing).toEqual([
-      { id: "h0", name: "h", octave: 0, midi: 59, inChart: false },
-      { id: "d3", name: "d", octave: 3, midi: 86, inChart: false },
-    ]);
-    expect(missingHtml(p.missing)).toBe('<span class="nn">h</span>, <span class="nn">d<span class="o">3</span></span>');
-  });
-
-  it("nach dem Stand der Lesen-Spur", () => {
-    const d = defaultData();
-    d.stages.lesen = stageId("lesen", 1);
-    expect(readingNotes(d)).toEqual(["h1", "a1", "g1"]);
-    const entchen = songById("alle-meine-entchen")!;
-    expect(ids(playabilityFor(entchen, d))).toEqual(["c2", "d2", "e2"]);
-    d.stages.lesen = stageId("lesen", 5); // bis e² und f¹
-    expect(playabilityFor(entchen, d).playable).toBe(true);
-    // Hänschen klein braucht nur g¹ bis d²
-    d.stages.lesen = stageId("lesen", 2);
-    expect(playabilityFor(songById("haenschen-klein")!, d).playable).toBe(true);
-    // Spielen-Stufe spielt keine Rolle
-    d.stages.spielen = stageId("spielen", 11);
-    d.stages.lesen = stageId("lesen", 1);
-    expect(playabilityFor(songById("haenschen-klein")!, d).playable).toBe(false);
-  });
-
-  it("alle Heft-Lieder sind mit allen Stufen spielbar", () => {
-    const all = unlockedNotes("lesen", 12);
-    for (const s of SONGS) expect(playability(s, all).missing, s.title).toEqual([]);
-  });
-});

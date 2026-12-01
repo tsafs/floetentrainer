@@ -1,45 +1,46 @@
-// Liederliste und Liedseite: Lieder aus dem Heft ansehen, vorspielen lassen und mitspielen.
+// Liedseite (#/lied/<Kennung>): Noten lesen, vorspielen lassen und dazu üben (docs/app-liederbuch.md).
 //
-// Liederliste: Abschnitte als Karten („Kannst du schon spielen“, „Eigene Lieder“, unter „Aus dem Heft“ je
-// Kapitel eine Karte), jede über ihre Kopfzeile ein- und ausklappbar. Der Klappzustand wird als
-// Bequemlichkeit im localStorage des Geräts gemerkt (eigener Schlüssel, nicht im Datenformat: er gehört
-// zur Ansicht auf diesem Gerät und hat in einer Sicherung nichts verloren).
-//
-// Liedseite (Nachsteuerung vom 14.11.2026, Entwurf A1): Unter dem Titel der Umschalter „Anhören |
-// Mitspielen“; jede Art hat ihre eigene Bedienleiste (Hochformat unten fest, Querformat rechts).
-// - Anhören: Abspielen/Stopp, Tempo (50–120 %, je Lied gemerkt), Metronom; vor dem Start wird ein Takt
-//   eingezählt. Einen Takt antippen startet das Vorspielen ab diesem Takt bzw. springt beim Spielen
-//   dorthin (ohne neues Einzählen). Keine Schleife.
-// - Mitspielen (./song-follow.ts): Antippen wählt einen Takt, ein zweiter Tipp erweitert die Auswahl bis
-//   dorthin, ein weiterer beginnt neu. Ohne Auswahl gilt das ganze Lied; nichts wird vorausgewählt.
+// - Klang: Melodie · nur Metronom · still. Die Markierung (klingende Note und ein mitlaufender Balken,
+//   ./playhead.ts) läuft in jedem Fall im eingestellten Tempo mit, sodass sie selbst mitspielen kann.
+// - Vor jedem Start wird ein Takt eingezählt – auch wenn sie einen Takt antippt (dann ab diesem Takt).
+// - Mitlauf: Die aktuelle Zeile steht im oberen Drittel; vergangene Zeilen werden blass. Die Ansicht rückt
+//   nur beim Zeilenwechsel weiter. Scrollt sie selbst, hält das Mitscrollen ein paar Sekunden still.
+// - Stelle wiederholen: Schalter „Wiederholen“, dann Anfangs- und Endtakt antippen; die Stelle läuft in
+//   Schleife. „Schneller werden“ hebt das Tempo je Durchgang um 5 % bis 100 %.
+// - Griff: Tippen auf eine Note zeigt ihr Griffbild in einem schwebenden Fenster über den Noten.
+// - Querformat: Lesemodus über das ganze Bild; statt der Leiste ein kleiner schwebender Start-/Stopp-Knopf.
 // Wischen (Scrollen) tippt nichts an.
-// Kein Griffbild auf der Liedseite (nur der kleine Name der klingenden Note), damit sie Noten liest.
-// Mitlaufen: Die klingende Note ist markiert, ein senkrechter Balken läuft gleichmäßig mit
-// (./playhead.ts); die Seite scrollt sanft mit, sobald die aktuelle Zeile aus dem gut sichtbaren
-// Bereich läuft. Scrollt sie selbst, hält das Mitscrollen ein paar Sekunden still.
 
-import { keepAwake } from "../audio/mic";
 import { songPlayer, type PlayerPosition } from "../audio/song-player";
+import { keepAwake } from "../audio/wake";
 import { GLYPHS } from "../music/bravura";
-import { nameHtml } from "../music/names";
+import { fluteSvg } from "../music/flute";
+import { GRIP_TIPS } from "../music/hints";
+import { midiNameHtml, nameHtml } from "../music/names";
+import { chartNoteByMidi } from "../music/notes";
+import { heftComposer } from "../songs/catalog";
 import { renderScore, type Score } from "../songs/engrave";
-import { chapters, SONGS, songById } from "../songs/library";
-import { ownEntries, ownEntryById } from "../songs/own";
-import { testSongById } from "../songs/testboard";
+import { songById } from "../songs/library";
 import type { NoteEvent, Song, TimeSig } from "../songs/model";
-import { missingHtml, playabilityFor } from "../songs/playable";
+import { ownEntryById } from "../songs/own";
 import { baseTempo, clampPercent, secPerQuarter, TEMPO_MAX, TEMPO_MIN } from "../songs/tempo";
-import { buildTimeline, fromBarTimeline, type Timeline } from "../songs/timeline";
-import { tuningHz } from "../store/data";
-import { esc, ICON_BACK, menuSlot, plural, type View } from "./common";
-import { brokenSongPage, mountOwnBox, takeListNote } from "./own-songs";
+import { buildTimeline, fromBarTimeline, sectionTimeline, type Timeline } from "../songs/timeline";
+import { isFav, markRecent, toggleFav, type Sound } from "../store/data";
+import { esc, ICON_BACK, menuSlot, type View } from "./common";
+import { brokenSongPage, mountOwnBox } from "./own-songs";
 import { Playhead } from "./playhead";
-import { followBarHtml, ICON_MIC, mountFollow } from "./song-follow";
 
 /** so weit (px) darf sich der Finger bewegen, ohne dass es als Wischen gilt */
 const TAP_SLOP = 10;
 /** nach eigenem Scrollen so lange (ms) nicht mitscrollen */
 const USER_SCROLL_PAUSE_MS = 4000;
+/** Tempo steigern: Schritt je Durchgang und Ziel (Prozent des Grundtempos) */
+export const RAMP_STEP = 5;
+export const RAMP_TARGET = 100;
+/** Lage der aktuellen Zeile: Anteil der sichtbaren Höhe über ihr */
+const FOLLOW_AT = 0.28;
+/** Querformat: Bedienknopf blendet sich so lange (ms) nach dem Start aus */
+const FLOAT_HIDE_MS = 2500;
 
 // ---------------------------------------------------------------- kleine Bausteine
 
@@ -67,367 +68,200 @@ export function beatMarkSvg(beat: number): string {
     right = Math.max(right, w + 0.95);
   }
   const name = half ? "Halbe" : eighth ? "Achtel" : dotted ? "punktierte Viertel" : "Viertel";
-  return (
-    `<svg class="bm" viewBox="-0.1 -3.6 ${(right + 0.1).toFixed(2)} 4.3" role="img" aria-label="${name}">` + s + `</svg>`
-  );
+  return `<svg class="bm" viewBox="-0.1 -3.6 ${(right + 0.1).toFixed(2)} 4.3" role="img" aria-label="${name}">` + s + `</svg>`;
 }
 
 /** „♩ = 72“ */
 function tempoMark(song: Song, percent: number): string {
   const b = baseTempo(song);
-  return `${beatMarkSvg(b.beat)}<span class="eq">\u2009=\u2009</span>${Math.round((b.bpm * percent) / 100)}`;
+  return `${beatMarkSvg(b.beat)}<span class="eq"> = </span>${Math.round((b.bpm * percent) / 100)}`;
 }
 
 const ICON_PLAY = `<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M8.5 5.2v15.6L21 13z"/></svg>`;
 const ICON_STOP = `<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="7" y="7" width="12" height="12" rx="1.6"/></svg>`;
-const ICON_EAR = `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3.5 8.4h3.2L11 4.8v12.4l-4.3-3.6H3.5z" fill="none" stroke-width="1.4" stroke-linejoin="round"/><path d="M14.2 8.2a3.9 3.9 0 0 1 0 5.6M16.6 5.9a7.2 7.2 0 0 1 0 10.2" fill="none" stroke-width="1.4" stroke-linecap="round"/></svg>`;
-const ICON_CHEVRON = `<svg class="chev" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 7.5l5 5 5-5" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const ICON_PLUS = `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v13M3.5 10h13" fill="none" stroke-width="1.6" stroke-linecap="round"/></svg>`;
-const ICON_METRO = `<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M9.6 3.6h6.8l4.2 18.4H5.4z" fill="none" stroke-width="1.5" stroke-linejoin="round"/><path d="M6.6 17.4h12.8" fill="none" stroke-width="1.3"/><path d="M13 17.4L18.6 6.4" fill="none" stroke-width="1.5" stroke-linecap="round"/><circle cx="17.2" cy="9.2" r="1.6"/></svg>`;
+const ICON_METRO = `<svg width="24" height="24" viewBox="0 0 26 26" aria-hidden="true"><path d="M9.6 3.6h6.8l4.2 18.4H5.4z" fill="none" stroke-width="1.5" stroke-linejoin="round"/><path d="M6.6 17.4h12.8" fill="none" stroke-width="1.3"/><path d="M13 17.4L18.6 6.4" fill="none" stroke-width="1.5" stroke-linecap="round"/><circle cx="17.2" cy="9.2" r="1.6"/></svg>`;
+const ICON_NOTE = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="8.6" cy="17.4" rx="3.6" ry="2.7" transform="rotate(-20 8.6 17.4)"/><path d="M11.8 16.4V4.2c2.4 1.6 5.2 2.4 6.2 5.6" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const ICON_MUTE = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 9h3.3L11 5.2v13.6L6.8 15H3.5z" fill="none" stroke-width="1.4" stroke-linejoin="round"/><path d="M15 9.5l5 5M20 9.5l-5 5" fill="none" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+const ICON_LOOP = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5V11a4 4 0 0 1 4-4h9.5M15.6 4.2 18.5 7l-2.9 2.8M19 11.5V13a4 4 0 0 1-4 4H5.5M8.4 19.8 5.5 17l2.9-2.8" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON_RAMP = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18.5h16" fill="none" stroke-width="1.3" stroke-linecap="round"/><path d="M5 16l4.5-3.5 3.5 2 6-6.5M15 8h4v4" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON_STAR = `<svg class="star" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 2.6l2.55 5.36 5.86.74-4.3 4.05 1.1 5.8L11 15.73l-5.2 2.82 1.1-5.8-4.3-4.05 5.86-.74z" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
 
-// ---------------------------------------------------------------- Liederliste
-
-function songRow(song: Song, missing: string | null): string {
-  return (
-    `<li><a class="songrow" href="#/lied/${song.id}" data-song="${song.id}">` +
-    `<span class="st">${esc(song.title)}</span>` +
-    `<span class="sm">${esc(song.keyName)} · ${timeHtml(song.time)}</span>` +
-    (missing ? `<span class="miss" data-testid="missing">Fehlt noch: ${missing}</span>` : "") +
-    `</a></li>`
-  );
-}
-
-/** Schlüssel für den Klappzustand der Karten (Bequemlichkeit je Gerät, siehe Kopfkommentar) */
-export const LIST_OPEN_KEY = "floetentrainer-liederliste";
-
-/** gemerkter Klappzustand: Karte → offen; fehlt eine Karte, gilt der Standard */
-function loadOpen(): Record<string, boolean> {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(LIST_OPEN_KEY) ?? "{}");
-    if (typeof v !== "object" || v === null || Array.isArray(v)) return {};
-    const out: Record<string, boolean> = {};
-    for (const [k, o] of Object.entries(v)) if (typeof o === "boolean") out[k] = o;
-    return out;
-  } catch {
-    return {};
-  }
-}
-function saveOpen(m: Record<string, boolean>): void {
-  try {
-    localStorage.setItem(LIST_OPEN_KEY, JSON.stringify(m));
-  } catch {
-    /* ohne Speicher gilt beim nächsten Mal wieder der Standard */
-  }
-}
-
-interface CardOpts {
-  key: string;
-  title: string;
-  /** z. B. „7 Lieder“; leer = keine Anzahl */
-  count: string;
-  sub: string;
-  body: string;
-  open: boolean;
-  cls: string;
-  testid?: string;
-}
-
-/** Abschnitt als Karte; die Kopfzeile klappt ihn ein und aus */
-function cardHtml(o: CardOpts, n: number): string {
-  const id = `liste-${n}`;
-  return (
-    `<section class="card ${o.cls}${o.open ? "" : " closed"}" data-card="${esc(o.key)}"${o.testid ? ` data-testid="${o.testid}"` : ""}>` +
-    `<h2 class="cardh"><button class="cardhd" aria-expanded="${o.open}" aria-controls="${id}">` +
-    `<span class="ct">${esc(o.title)}</span>` +
-    (o.count ? `<span class="cn">${o.count}</span>` : "") +
-    ICON_CHEVRON +
-    (o.sub ? `<span class="cs">${o.sub}</span>` : "") +
-    `</button></h2>` +
-    `<div class="cardbody" id="${id}"${o.open ? "" : " inert"}><div class="cardin">${o.body}</div></div>` +
-    `</section>`
-  );
-}
-
-const songCount = (n: number) => (n ? plural(n, "Lied", "Lieder") : "");
-
-export const songListView: View = (root, ctx) => {
-  const can: Song[] = [];
-  const rest = new Map<Song, string>();
-  for (const s of SONGS) {
-    const p = playabilityFor(s, ctx.data);
-    if (p.playable) can.push(s);
-    else rest.set(s, missingHtml(p.missing));
-  }
-  // Eigene Lieder: spielbare stehen wie Heft-Lieder oben, die übrigen in der eigenen Karte
-  const own = ownEntries(ctx.data);
-  const ownRows: string[] = [];
-  for (const e of own) {
-    if (!e.song) {
-      ownRows.push(
-        `<li><a class="songrow broken" href="#/lied/${e.stored.id}" data-song="${e.stored.id}"><span class="st">${esc(e.stored.title || "Ohne Titel")}</span>` +
-          `<span class="miss" data-testid="unreadable">Lässt sich zurzeit nicht lesen</span></a></li>`,
-      );
-      continue;
-    }
-    const p = playabilityFor(e.song, ctx.data);
-    if (p.playable) can.push(e.song);
-    else ownRows.push(songRow(e.song, missingHtml(p.missing)));
-  }
-  const ownHelp = !own.length
-    ? "Noch keins – viele Volkslieder gibt es auch bei abcnotation.com."
-    : !ownRows.length
-      ? "Deine eigenen Lieder kannst du alle schon spielen – sie stehen oben."
-      : "";
-  const chapterNo = new Map(chapters(SONGS).map((c, i) => [c.chapter, i + 1]));
-  const groups = chapters(SONGS.filter((s) => rest.has(s)));
-  const note = takeListNote();
-
-  // Standard: „Kannst du schon spielen“ offen, die übrigen zu. „Eigene Lieder“ ist offen, wenn darin
-  // nur Hinweis und „Lied hinzufügen“ stehen (klein, zeigt die Möglichkeit), wenn „Kannst du schon
-  // spielen“ leer ist oder gerade ein Lied hinzugefügt/gelöscht wurde. Sind beide leer, ist das erste
-  // Kapitel offen, damit es überhaupt etwas zu sehen gibt.
-  const defaults: Record<string, boolean> = {
-    can: can.length > 0,
-    own: !ownRows.length || !can.length,
-  };
-  if (!can.length && !ownRows.length && groups.length) defaults[`kapitel:${groups[0].chapter}`] = true;
-  const saved = loadOpen();
-  const isOpen = (key: string) => (key === "own" && note ? true : (saved[key] ?? defaults[key] ?? false));
-
-  let n = 0;
-  const cards: string[] = [];
-  cards.push(
-    cardHtml(
-      {
-        key: "can",
-        title: "Kannst du schon spielen",
-        count: songCount(can.length),
-        sub: "Alle Töne kennst du schon.",
-        body: can.length
-          ? `<ul class="songs">${can.map((s) => songRow(s, null)).join("")}</ul>`
-          : `<p class="help">Noch keins – mit den nächsten Stufen kommen die ersten Lieder dazu.</p>`,
-        open: isOpen("can"),
-        cls: "can",
-        testid: "can-play",
-      },
-      n++,
-    ),
-  );
-  // „Eigene Lieder“ steht oben, gleich nach „Kannst du schon spielen“: Die Heft-Liste ist lang, und
-  // was sie selbst hinzugefügt hat, sucht sie am ehesten – samt dem Knopf zum Hinzufügen.
-  cards.push(
-    cardHtml(
-      {
-        key: "own",
-        title: "Eigene Lieder",
-        count: songCount(ownRows.length),
-        sub: "Aus einer ABC-Datei, zum Beispiel von thesession.org.",
-        body:
-          (ownRows.length ? `<ul class="songs">${ownRows.join("")}</ul>` : "") +
-          (ownHelp ? `<p class="help">${ownHelp}</p>` : "") +
-          `<a class="addrow addsong" href="#/lied-hinzufuegen">${ICON_PLUS}<span>Lied hinzufügen</span></a>`,
-        open: isOpen("own"),
-        cls: "own",
-        testid: "own-songs",
-      },
-      n++,
-    ),
-  );
-  const heft = groups
-    .map((c) =>
-      cardHtml(
-        {
-          key: `kapitel:${c.chapter}`,
-          title: c.chapter,
-          count: songCount(c.songs.length),
-          sub: `Kapitel ${chapterNo.get(c.chapter)} · dir fehlen noch Töne`,
-          body: `<ul class="songs">${c.songs.map((s) => songRow(s, rest.get(s)!)).join("")}</ul>`,
-          open: isOpen(`kapitel:${c.chapter}`),
-          cls: "chap",
-        },
-        n++,
-      ),
-    )
-    .join("");
-  root.innerHTML = `
-<main class="screen page songlist">
-  <header class="topbar"><a class="iconbtn" href="#/" aria-label="Zurück">${ICON_BACK}</a><h1>Lieder</h1>${menuSlot()}</header>
-  <p class="help intro">Jedes Lied lässt sich anhören und mitspielen: Die App spielt es vor und zeigt die Noten mit.</p>
-  ${note ? `<p class="msg ok" data-testid="msg" role="status">${esc(note)}</p>` : ""}
-  ${cards.join("")}
-  ${heft ? `<p class="grp">Aus dem Heft</p>${heft}` : ""}
-</main>`;
-
-  root.querySelector("main")!.addEventListener("click", (e) => {
-    const btn = (e.target as Element).closest?.("button.cardhd") as HTMLButtonElement | null;
-    if (!btn) return;
-    const card = btn.closest(".card") as HTMLElement;
-    const open = card.classList.contains("closed");
-    card.classList.toggle("closed", !open);
-    btn.setAttribute("aria-expanded", String(open));
-    (card.querySelector(".cardbody") as HTMLElement).inert = !open;
-    const m = loadOpen();
-    m[card.dataset.card!] = open;
-    saveOpen(m);
-  });
-};
-
-// ---------------------------------------------------------------- Liedseite
+const SOUND_OPTS: { v: Sound; label: string; icon: string }[] = [
+  { v: "melody", label: "Melodie", icon: ICON_NOTE },
+  { v: "click", label: "Metronom", icon: ICON_METRO },
+  { v: "silent", label: "Still", icon: ICON_MUTE },
+];
 
 function stanzasHtml(song: Song): string {
   if (!song.stanzas.length) return "";
   const maxLen = Math.max(...song.stanzas.flat().map((l) => l.length));
-  // Spalten wie im Heft (build2.py): kurze Zeilen bis zu drei Spalten; auf schmalen Schirmen weniger
   let cols = maxLen <= 30 ? 3 : maxLen <= 48 ? 2 : 1;
   if (song.stanzas.length === 1) cols = 1;
   if (song.stanzas.length === 2 && cols === 3) cols = 2;
   if (song.stanzaCols) cols = song.stanzaCols;
-  const items = song.stanzas
-    .map((lines, i) => `<div class="stz"><span class="stn">${i + 2}.</span>${lines.map(esc).join("<br>")}</div>`)
-    .join("");
+  const items = song.stanzas.map((lines, i) => `<div class="stz"><span class="stn">${i + 2}.</span>${lines.map(esc).join("<br>")}</div>`).join("");
   return `<section class="stanzas" style="--cols:${cols};--minw:${(maxLen * 0.43 + 1.6).toFixed(1)}em" aria-label="Weitere Strophen">${items}</section>`;
 }
 
+/** Inhalt des Griff-Fensters zu einer Note */
+export function gripCardHtml(n: NoteEvent): string {
+  const chart = chartNoteByMidi(n.pitch.midi);
+  const name = nameHtml(n.pitch.id);
+  if (!chart) {
+    return `<div class="gtxt"><strong>${name}</strong><p>Diesen Ton hat die Grifftabelle nicht (Sopranflöte c¹–c³).</p></div>`;
+  }
+  const same = chart.id !== n.pitch.id ? `<p class="soft">Griff wie ${midiNameHtml(chart.midi)}</p>` : "";
+  const tip = GRIP_TIPS[chart.id];
+  return (
+    `<div class="gfl">${fluteSvg(chart.fingering, `Griffbild ${chart.id}`)}</div>` +
+    `<div class="gtxt"><strong>${name}</strong>${same}${tip ? `<p>${tip}</p>` : ""}<a href="#/ton/${chart.id}?von=griffe" class="glink">Mehr zum Ton</a></div>`
+  );
+}
+
+/** Lage im Notenbild: Bereich (Takte) zum Wiederholen */
 interface Section {
   from: number;
   to: number;
 }
 
-/** Art der Liedseite */
-type SongMode = "listen" | "follow";
+// ---------------------------------------------------------------- Liedseite
 
 export const songView: View = (root, ctx) => {
   const id = decodeURIComponent(location.hash.replace(/^#\/?lied\/?/, "").split("?")[0]);
-  const test = testSongById(id);
-  const ownEntry = songById(id) || test ? undefined : ownEntryById(ctx.data, id);
-  const found = songById(id) ?? test ?? ownEntry?.song;
+  const ownEntry = songById(id) ? undefined : ownEntryById(ctx.data, id);
+  const found = songById(id) ?? ownEntry?.song;
   if (ownEntry && !ownEntry.song) {
     brokenSongPage(root, ctx, ownEntry);
     return;
   }
   if (!found) {
-    ctx.go("#/lieder");
+    ctx.go("#/");
     return;
   }
   const song: Song = found;
+  markRecent(ctx.data, song.id);
+  ctx.save();
+
   const noteById = new Map<number, NoteEvent>(song.notes.map((n) => [n.id, n]));
   const full = buildTimeline(song);
-  const prefs = (ctx.data.songs[song.id] ??= {});
+  const prefs = ctx.data.songs[song.id] ?? {};
   let percent = clampPercent(prefs.tempo ?? 100);
-  let metronome = false;
+  let sound: Sound = ctx.data.settings.sound;
+  let metronome = ctx.data.settings.metronome;
+  const composer = ownEntry ? (song.composer ?? "") : heftComposer(song.id);
 
   root.innerHTML = `
-<main class="screen songpage" data-song="${song.id}" data-mode="listen">
+<main class="screen songpage" data-song="${esc(song.id)}">
   <header class="topbar songhead">
-    <a class="iconbtn" href="${test ? "#/testboard" : "#/lieder"}" aria-label="Zurück">${ICON_BACK}</a>
+    <a class="iconbtn" href="#/" aria-label="Zurück">${ICON_BACK}</a>
     <div class="ttl">
       <h1>${esc(song.title)}</h1>
-      <p class="meta">${song.subtitle ? `${esc(song.subtitle)} · ` : ""}${esc(song.keyName)} · ${timeHtml(song.time)} · <span class="nb">Grundtempo ${tempoMark(song, 100)}</span></p>
+      <p class="meta">${composer ? `<span class="cmp">${esc(composer)}</span> · ` : ""}${song.subtitle ? `${esc(song.subtitle)} · ` : ""}${esc(song.keyName)} · ${timeHtml(song.time)} · <span class="nb">${tempoMark(song, 100)}</span></p>
     </div>
+    <button class="iconbtn favbtn" data-act="fav" aria-pressed="${isFav(ctx.data, song.id)}" aria-label="Favorit">${ICON_STAR}</button>
     ${menuSlot()}
   </header>
-  <div class="seg modes" role="tablist" aria-label="Anhören oder mitspielen">
-    <button role="tab" data-mode="listen" aria-selected="true">${ICON_EAR}<span>Anhören</span></button><button role="tab" data-mode="follow" aria-selected="false">${ICON_MIC}<span>Mitspielen</span></button>
-  </div>
   <p class="hint" data-testid="hint"></p>
   <div class="scorebox" data-testid="score"></div>
   ${stanzasHtml(song)}
   ${song.credit ? `<p class="credit">${esc(song.credit)}</p>` : ""}
   ${ownEntry ? `<section class="ownbox" data-testid="own-info"></section>` : ""}
+  <div class="gripcard" role="dialog" aria-label="Griff" data-testid="grip" hidden></div>
   <div class="player" role="region" aria-label="Bedienung">
-    <div class="pin">
+    <div class="prow">
+      <button class="playbtn" data-act="play" aria-label="Abspielen">${ICON_PLAY}</button>
       <div class="pinfo">
         <span class="pname" data-testid="note-name" aria-live="off"></span>
         <span class="pcount" data-testid="count" hidden></span>
         <span class="pstat" data-testid="status" aria-live="polite"></span>
       </div>
-      <button class="playbtn" data-act="play" aria-label="Abspielen">${ICON_PLAY}</button>
       <label class="tempo">
         <span class="tl">Tempo <output data-testid="tempo">${percent} % · ${tempoMark(song, percent)}</output></span>
         <input type="range" min="${TEMPO_MIN}" max="${TEMPO_MAX}" step="5" value="${percent}" aria-label="Tempo in Prozent des Grundtempos" data-testid="tempo-range">
       </label>
-      <button class="metro" data-act="metro" aria-pressed="false" aria-label="Metronom" title="Metronom">${ICON_METRO}</button>
-    </div>${followBarHtml()}
+    </div>
+    <div class="prow2">
+      <div class="seg sound" role="group" aria-label="Klang">${SOUND_OPTS.map(
+        (o) => `<button data-sound="${o.v}" aria-pressed="${sound === o.v}" title="${o.label}">${o.icon}<span>${o.label}</span></button>`,
+      ).join("")}</div>
+      <button class="tog metro" data-act="metro" aria-pressed="${metronome}" title="Metronom zur Melodie" aria-label="Metronom zur Melodie">${ICON_METRO}</button>
+      <button class="tog" data-act="loop" aria-pressed="false" title="Stelle wiederholen" aria-label="Stelle wiederholen">${ICON_LOOP}</button>
+      <button class="tog" data-act="ramp" aria-pressed="false" title="Schneller werden" aria-label="Bei jedem Durchgang schneller werden" disabled>${ICON_RAMP}</button>
+    </div>
+  </div>
+  <div class="floatctl" aria-label="Bedienung (Lesemodus)">
+    <button class="playbtn fl" data-act="fplay" aria-label="Abspielen">${ICON_PLAY}</button>
   </div>
 </main>`;
   const main = root.querySelector("main") as HTMLElement;
   const box = main.querySelector(".scorebox") as HTMLElement;
   const hint = main.querySelector(".hint") as HTMLElement;
   const player = main.querySelector(".player") as HTMLElement;
-  const modeTabs = [...main.querySelectorAll<HTMLButtonElement>(".modes button")];
   const pname = main.querySelector(".pname") as HTMLElement;
   const pcount = main.querySelector(".pcount") as HTMLElement;
   const pstat = main.querySelector(".pstat") as HTMLElement;
   const playBtn = main.querySelector('[data-act="play"]') as HTMLButtonElement;
+  const fplayBtn = main.querySelector('[data-act="fplay"]') as HTMLButtonElement;
+  const floatCtl = main.querySelector(".floatctl") as HTMLElement;
   const metroBtn = main.querySelector('[data-act="metro"]') as HTMLButtonElement;
+  const loopBtn = main.querySelector('[data-act="loop"]') as HTMLButtonElement;
+  const rampBtn = main.querySelector('[data-act="ramp"]') as HTMLButtonElement;
   const range = main.querySelector('input[type="range"]') as HTMLInputElement;
   const tempoOut = main.querySelector("output") as HTMLOutputElement;
+  const gripCard = main.querySelector(".gripcard") as HTMLElement;
 
   // ------------------------------------------------------------ Zustand
-  let mode: SongMode = "listen";
   let score: Score | null = null;
   let width = 0;
-  /** gerade markierte Noten (Kennungen) */
   let cur: number[] = [];
-  /** Mitspielen: gewählte Takte; extendable = erst ein Takt angetippt, ein zweiter Tipp erweitert */
+  /** Wiederholen: an, gewählte Takte; extendable = erst ein Takt angetippt */
+  let looping = false;
+  let ramp = false;
   let section: Section | null = null;
   let extendable = false;
-  /** Anhören: Takt, ab dem gerade vorgespielt wird (null = vom Anfang) */
+  /** Takt, ab dem gerade gespielt wird (null = vom Anfang) */
   let fromBar: number | null = null;
-  /** Zeitplan, der gerade spielt (null = Stille) */
   let playingTl: Timeline | null = null;
   let lastPos: PlayerPosition | null = null;
+  let lastPass = 0;
   let followedSys = -1;
   let userScrollUntil = 0;
   let shownMidi: number | null | undefined;
-  /** Farben vom Mitspielen: Kennung → getroffen/verfehlt (bleibt beim Neuzeichnen erhalten) */
-  const painted = new Map<number, "hit" | "miss">();
-  /** mitlaufender Balken */
+  let gripFor: number | null = null;
+  let floatTimer = 0;
   const playhead = new Playhead(song);
 
   // ------------------------------------------------------------ Notenbild
+  const landscape = () => window.innerWidth > window.innerHeight && window.innerHeight <= 520;
+
   const draw = () => {
     const w = Math.floor(box.clientWidth);
     if (w <= 0 || w === width) return;
     width = w;
-    score = renderScore(song, { width: w });
+    // Querformat: etwas größere Noten, die Breite ist da
+    score = renderScore(song, landscape() ? { width: w, sp: Math.min(11, Math.max(8, Math.round(window.innerHeight / 34))) } : { width: w });
     box.replaceChildren(score.el);
     playhead.attach(box, score);
-    // Zustand übernehmen
     for (const i of cur) score.noteEl(i)?.classList.add("cur");
-    for (const [i, c] of painted) score.noteEl(i)?.classList.add(c);
     markBars();
     main.dataset.systems = String(score.systems.length);
+    hideGrip();
     if (playingTl && lastPos?.bar != null) {
       followedSys = -1;
-      keepVisible(playingTl.bars[lastPos.bar].index, true);
+      follow(playingTl.bars[lastPos.bar].index, true);
     }
   };
 
-  /** Auswahl (Mitspielen) bzw. Takt „ab hier“ (Anhören) hinterlegen */
+  /** Auswahl (Wiederholen) bzw. Takt „ab hier“ hinterlegen */
   const markBars = () => {
     if (!score) return;
-    const picked = mode === "follow" ? section : null;
-    const from = mode === "listen" && playingTl ? fromBar : null;
     for (let i = 0; i < song.bars.length; i++) {
       const r = score.barEl(i);
       if (!r) continue;
-      r.classList.toggle("picked", !!picked && i >= picked.from && i <= picked.to);
-      r.classList.toggle("from", from === i);
+      r.classList.toggle("picked", looping && !!section && i >= section.from && i <= section.to);
+      r.classList.toggle("from", !looping && !!playingTl && fromBar === i);
     }
   };
-
-  const paint = (ids: number[], c: "hit" | "miss" | null) => {
-    for (const i of ids) {
-      const g = score?.noteEl(i);
-      g?.classList.remove("hit", "miss");
-      if (c) {
-        painted.set(i, c);
-        g?.classList.add(c);
-      } else painted.delete(i);
-    }
-  };
-  const clearPaint = () => paint([...painted.keys()], null);
 
   const setCur = (ids: number[]) => {
     for (const i of cur) score?.noteEl(i)?.classList.remove("cur");
@@ -435,42 +269,31 @@ export const songView: View = (root, ctx) => {
     for (const i of cur) score?.noteEl(i)?.classList.add("cur");
   };
 
-  // ------------------------------------------------------------ Name der Note
-  // Ein Griffbild zeigt die Liedseite bewusst nicht (Nachsteuerung vom 14.11.2026): beim Anhören und
-  // Mitspielen soll sie die Noten lesen; der kleine Name der klingenden Note genügt.
+  // ------------------------------------------------------------ Anzeige
   const showNote = (n: NoteEvent | undefined) => {
     const midi = n ? n.pitch.midi : null;
     if (midi === shownMidi) return;
     shownMidi = midi;
     pname.innerHTML = n ? nameHtml(n.pitch.id) : "";
   };
-  /** vor dem Start: erste Note des Lieds */
-  const restingNote = () => song.notes[0];
 
-  // ------------------------------------------------------------ Hinweis, Umschalter, Statuszeile
   const updateHint = () => {
-    const running = follow.running;
-    let text = "";
-    if (mode === "listen") text = "Tippe einen Takt an, um ab dort zu hören.";
-    else if (!running) {
+    let text: string;
+    if (looping) {
       text = !section
-        ? "Ohne Auswahl spielst du das ganze Lied. Tippe einen Takt an, um nur ihn zu üben – ein zweiter Tipp erweitert die Auswahl."
+        ? "Tippe den ersten Takt der Stelle an, dann den letzten."
         : extendable
-          ? "Tippe einen weiteren Takt an, um die Auswahl bis dorthin zu erweitern."
-          : "Ein neuer Tipp auf einen Takt beginnt eine neue Auswahl.";
-    }
+          ? "Tippe den letzten Takt der Stelle an – oder starte gleich mit diesem einen Takt."
+          : `Takt ${section.from + 1}${section.to > section.from ? `–${section.to + 1}` : ""} wird wiederholt. Ein neuer Tipp wählt eine neue Stelle.`;
+    } else text = "Tippe einen Takt an, um ab dort zu spielen. Tippe auf eine Note, um ihren Griff zu sehen.";
     hint.textContent = text;
-    hint.classList.toggle("gone", !text);
-    for (const t of modeTabs) {
-      t.setAttribute("aria-selected", String(t.dataset.mode === mode));
-      t.disabled = running;
-    }
-    main.classList.toggle("modes-off", running);
-    main.dataset.mode = mode;
   };
 
   const updateStatus = () => {
-    pstat.textContent = playingTl && lastPos?.bar != null ? `Takt ${playingTl.bars[lastPos.bar].index + 1}` : "";
+    const parts: string[] = [];
+    if (playingTl && lastPos?.bar != null) parts.push(`Takt ${playingTl.bars[lastPos.bar].index + 1}`);
+    if (playingTl && looping) parts.push(`Durchgang ${lastPass + 1}`);
+    pstat.textContent = parts.join(" · ");
   };
 
   const showCount = (k: number | null) => {
@@ -486,57 +309,73 @@ export const songView: View = (root, ctx) => {
     pname.hidden = true;
   };
 
-  // ------------------------------------------------------------ Mitscrollen
+  const showTempo = () => {
+    tempoOut.innerHTML = `${percent} % · ${tempoMark(song, percent)}`;
+    range.value = String(percent);
+  };
+
+  // ------------------------------------------------------------ Mitlauf
   const reduceMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   /** gut sichtbarer Bereich (Fensterkoordinaten): ohne die Bedienleiste unten */
   const viewArea = () => {
     const pr = player.getBoundingClientRect();
-    const bottom = pr.top > window.innerHeight / 2 ? pr.top : window.innerHeight;
+    const bottom = player.offsetParent !== null && pr.top > window.innerHeight / 2 ? pr.top : window.innerHeight;
     return { top: 0, bottom };
   };
-  /** Zeile des Takts sichtbar halten; force: auch während der Nutzer-Scroll-Pause */
-  const keepVisible = (barIndex: number, force = false) => {
+  /** vergangene Zeilen blass */
+  const fadePast = (k: number) => {
+    score?.systems.forEach((s, i) => {
+      s.el.classList.toggle("past", playingTl !== null && i < k - 1);
+      s.el.classList.toggle("prev", playingTl !== null && i === k - 1);
+    });
+  };
+  /** Zeile des Takts ins obere Drittel rücken – nur beim Zeilenwechsel */
+  const follow = (barIndex: number, force = false) => {
     if (!score) return;
     const k = score.systemOfBar(barIndex);
     if (k < 0 || k === followedSys) return;
     followedSys = k;
+    fadePast(k);
     if (!force && performance.now() < userScrollUntil) return;
     const r = score.systems[k].el.getBoundingClientRect();
     const v = viewArea();
     const h = v.bottom - v.top;
-    const margin = Math.min(48, h * 0.1);
-    if (r.top >= v.top + margin && r.bottom <= v.bottom - margin) return;
-    // Zeile ins obere Drittel, damit die folgenden Zeilen schon zu sehen sind
-    const target = window.scrollY + r.top - v.top - Math.max(margin, Math.min(h * 0.22, h - r.height - margin));
+    const target = window.scrollY + r.top - v.top - Math.min(h * FOLLOW_AT, Math.max(8, h - r.height - 8));
     window.scrollTo({ top: Math.max(0, target), behavior: reduceMotion() ? "auto" : "smooth" });
   };
   const userScrolled = () => {
     userScrollUntil = performance.now() + USER_SCROLL_PAUSE_MS;
   };
   const onKey = (e: KeyboardEvent) => {
-    if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key) && e.target === document.body) userScrolled();
+    if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(e.key) && e.target === document.body) userScrolled();
+    if (e.key === "Escape") hideGrip();
   };
 
-  // ------------------------------------------------------------ Anhören
+  // ------------------------------------------------------------ Abspielen
   const setPlayingUi = (on: boolean) => {
-    playBtn.innerHTML = on ? ICON_STOP : ICON_PLAY;
-    playBtn.setAttribute("aria-label", on ? "Stopp" : "Abspielen");
-    playBtn.classList.toggle("on", on);
+    for (const b of [playBtn, fplayBtn]) {
+      b.innerHTML = on ? ICON_STOP : ICON_PLAY;
+      b.setAttribute("aria-label", on ? "Stopp" : "Abspielen");
+      b.classList.toggle("on", on);
+    }
     main.classList.toggle("playing", on);
+    showFloat(!on);
+    if (on) armFloatHide();
   };
 
-  /** Markierung zurücksetzen, Ruhezustand anzeigen */
   const resetUi = () => {
     playingTl = null;
     lastPos = null;
     fromBar = null;
     followedSys = -1;
+    lastPass = 0;
     setCur([]);
     playhead.hide();
     showCount(null);
     setPlayingUi(false);
     shownMidi = undefined;
-    showNote(restingNote());
+    showNote(song.notes[0]);
+    fadePast(-1);
     updateStatus();
     markBars();
     keepAwake(false);
@@ -555,29 +394,43 @@ export const songView: View = (root, ctx) => {
     const tone = p.tone != null ? tl.tones[p.tone] : null;
     setCur(tone ? tone.ids : []);
     if (tone) showNote(noteById.get(tone.ids[0]));
-    if (p.bar != null) keepVisible(tl.bars[p.bar].index);
-    else if (p.countIn != null && tl.bars.length) keepVisible(tl.bars[0].index, true);
+    if (p.pass !== lastPass) {
+      lastPass = p.pass;
+      // Tempo steigern: je Durchgang ein Schritt, bis zum Ziel
+      if (ramp && percent < RAMP_TARGET) {
+        percent = Math.min(RAMP_TARGET, percent + RAMP_STEP);
+        showTempo();
+        songPlayer.setTempo(secPerQuarter(song, percent));
+      }
+      followedSys = -1;
+    }
+    if (p.bar != null) follow(tl.bars[p.bar].index);
+    else if (p.countIn != null && tl.bars.length) follow(tl.bars[0].index, true);
     updateStatus();
   };
 
-  /** Vorspielen starten, vom Anfang oder ab einem Takt (direkt aus dem Tippen heraus: legt den AudioContext an). */
-  const start = (opts: { from: number | null; countIn: boolean }) => {
-    const tl = opts.from == null ? full : fromBarTimeline(song, opts.from);
+  /** Starten, vom Anfang, ab einem Takt oder die gewählte Stelle (direkt aus dem Tippen heraus). Immer mit Einzählen. */
+  const start = (from: number | null) => {
+    if (playingTl) songPlayer.stop();
+    hideGrip();
+    const loop = looping && !!section;
+    const tl = loop ? sectionTimeline(song, section!.from, section!.to) : from == null ? full : fromBarTimeline(song, from);
     playingTl = tl;
-    fromBar = opts.from;
+    fromBar = loop ? section!.from : from;
     lastPos = null;
+    lastPass = 0;
     followedSys = -1;
     userScrollUntil = 0;
     setPlayingUi(true);
     keepAwake(true);
     markBars();
-    if (opts.from != null && tl.bars.length) keepVisible(tl.bars[0].index, true);
+    if (tl.bars.length) follow(tl.bars[0].index, true);
     songPlayer.play(tl, {
       secPerQuarter: secPerQuarter(song, percent),
-      // im Stimmton der aktiven Flöte (passt mit Kopfhörern zu ihrem Spiel)
-      a4: tuningHz(ctx.data),
-      countIn: opts.countIn,
-      metronome,
+      countIn: true,
+      loop,
+      metronome: sound === "click" || (sound === "melody" && metronome),
+      melody: sound === "melody",
       onPosition,
       onFrame: (p) => {
         if (playingTl === tl) playhead.show(tl, p.quarter);
@@ -588,58 +441,156 @@ export const songView: View = (root, ctx) => {
     });
   };
 
-  playBtn.addEventListener("click", () => {
+  const togglePlay = () => {
     if (playingTl) stop();
-    else start({ from: null, countIn: true });
-  });
+    else start(null);
+  };
+  playBtn.addEventListener("click", togglePlay);
+  fplayBtn.addEventListener("click", togglePlay);
+
+  // ------------------------------------------------------------ Klang, Metronom, Wiederholen
+  const applySound = () => {
+    main.querySelectorAll<HTMLButtonElement>("[data-sound]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.sound === sound)));
+    metroBtn.hidden = sound !== "melody";
+  };
+  main.querySelectorAll<HTMLButtonElement>("[data-sound]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const v = b.dataset.sound as Sound;
+      if (v === sound) return;
+      sound = v;
+      ctx.data.settings.sound = v;
+      ctx.save();
+      applySound();
+      // Melodie lässt sich nicht im Lauf ein- und ausschalten: neu starten (mit Einzählen), wo sie gerade war
+      if (playingTl) {
+        const at = lastPos?.bar != null ? playingTl.bars[lastPos.bar].index : fromBar;
+        start(looping ? null : at);
+      }
+    }),
+  );
+  applySound();
 
   metroBtn.addEventListener("click", () => {
     metronome = !metronome;
+    ctx.data.settings.metronome = metronome;
+    ctx.save();
     metroBtn.setAttribute("aria-pressed", String(metronome));
-    songPlayer.setMetronome(metronome);
+    if (sound === "melody") songPlayer.setMetronome(metronome);
   });
 
-  const showTempo = () => {
-    tempoOut.innerHTML = `${percent} % · ${tempoMark(song, percent)}`;
+  const setLooping = (on: boolean) => {
+    looping = on;
+    loopBtn.setAttribute("aria-pressed", String(on));
+    rampBtn.disabled = !on;
+    if (!on) {
+      section = null;
+      extendable = false;
+      ramp = false;
+      rampBtn.setAttribute("aria-pressed", "false");
+    }
+    main.classList.toggle("looping", on);
+    if (playingTl) stop();
+    markBars();
+    updateHint();
   };
+  loopBtn.addEventListener("click", () => setLooping(!looping));
+  rampBtn.addEventListener("click", () => {
+    ramp = !ramp;
+    rampBtn.setAttribute("aria-pressed", String(ramp));
+  });
+
   range.addEventListener("input", () => {
     percent = clampPercent(Number(range.value));
     showTempo();
     if (playingTl) songPlayer.setTempo(secPerQuarter(song, percent));
   });
   range.addEventListener("change", () => {
-    prefs.tempo = percent;
-    ctx.data.songs[song.id] = prefs;
+    const p = (ctx.data.songs[song.id] ??= {});
+    p.tempo = percent;
     ctx.save();
   });
 
-  // ------------------------------------------------------------ Takt antippen
-  /** Mitspielen: Auswahl hat sich geändert – alte Farben gelten nicht mehr */
-  const selectionChanged = () => {
-    clearPaint();
-    markBars();
-    follow.refresh();
-  };
+  main.querySelector('[data-act="fav"]')!.addEventListener("click", (e) => {
+    const on = toggleFav(ctx.data, song.id);
+    ctx.save();
+    (e.currentTarget as HTMLElement).setAttribute("aria-pressed", String(on));
+  });
 
-  const tapBar = (i: number) => {
-    if (mode === "listen") {
-      // ab hier: beim Spielen sofort dorthin (ohne neues Einzählen), sonst mit Einzählen starten
-      if (playingTl) start({ from: i, countIn: false });
-      else start({ from: i, countIn: true });
+  // ------------------------------------------------------------ Griff
+  function hideGrip() {
+    gripFor = null;
+    gripCard.hidden = true;
+    main.querySelectorAll(".score .gripsel").forEach((g) => g.classList.remove("gripsel"));
+  }
+  const showGrip = (noteId: number) => {
+    const n = noteById.get(noteId);
+    const g = score?.noteEl(noteId);
+    if (!n || !g) return;
+    if (gripFor === noteId) {
+      hideGrip();
       return;
     }
-    if (follow.running) return; // beim Mitspielen gilt die Auswahl erst beim nächsten Start
-    if (section && extendable) {
-      section = { from: Math.min(section.from, i), to: Math.max(section.from, i) };
-      extendable = false;
-    } else {
-      section = { from: i, to: i };
-      extendable = true;
+    hideGrip();
+    gripFor = noteId;
+    g.classList.add("gripsel");
+    gripCard.innerHTML = gripCardHtml(n);
+    gripCard.hidden = false;
+    // neben der Note schweben, ohne etwas zu verschieben: über der Note, wenn Platz ist, sonst darunter
+    const r = g.getBoundingClientRect();
+    const cw = gripCard.offsetWidth;
+    const ch = gripCard.offsetHeight;
+    const vw = document.documentElement.clientWidth;
+    const left = Math.max(8, Math.min(vw - cw - 8, r.left + r.width / 2 - cw / 2));
+    const above = r.top - ch - 14;
+    const top = above >= 8 ? above : Math.min(window.innerHeight - ch - 8, r.bottom + 14);
+    gripCard.style.left = `${left}px`;
+    gripCard.style.top = `${top}px`;
+  };
+  /** Note, die ein Tipp bei (x, y) trifft (Notenkopf, großzügig umrandet) */
+  const noteAt = (x: number, y: number, bar: number): number | null => {
+    if (!score) return null;
+    const b = song.bars[bar];
+    // knapp um den Kopf: Tippen daneben (auch auf die Linien des Takts) startet ab dem Takt
+    const slop = Math.max(5, score.sp * 0.6);
+    let best: number | null = null;
+    let bestD = Infinity;
+    for (const ev of b?.events ?? []) {
+      if (ev.kind !== "note") continue;
+      const head = score.noteEl(ev.id)?.querySelector("path.h") ?? score.noteEl(ev.id);
+      if (!head) continue;
+      const r = head.getBoundingClientRect();
+      const dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+      const dy = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+      if (dx <= slop && dy <= slop) {
+        const d = Math.hypot(dx, dy);
+        if (d < bestD) {
+          bestD = d;
+          best = ev.id;
+        }
+      }
     }
-    selectionChanged();
+    return best;
   };
 
-  // Tippen von Wischen unterscheiden
+  // ------------------------------------------------------------ Takt antippen
+  const tapBar = (i: number) => {
+    if (looping) {
+      if (section && extendable) {
+        section = { from: Math.min(section.from, i), to: Math.max(section.from, i) };
+        extendable = false;
+      } else {
+        section = { from: i, to: i };
+        extendable = true;
+      }
+      if (playingTl) stop();
+      markBars();
+      updateHint();
+      return;
+    }
+    // ab hier, immer mit Einzählen (auch während des Spielens)
+    start(i);
+  };
+
   let press: { id: number; x: number; y: number; bar: number; scrollY: number } | null = null;
   box.addEventListener("pointerdown", (e) => {
     const t = (e.target as Element).closest?.("rect.takt") as SVGRectElement | null;
@@ -658,10 +609,43 @@ export const songView: View = (root, ctx) => {
     const p = press;
     press = null;
     if (Math.abs(window.scrollY - p.scrollY) > TAP_SLOP) return;
+    // Querformat während des Spielens: Tippen holt nur den Bedienknopf zurück
+    if (landscape() && playingTl && floatCtl.classList.contains("away")) {
+      showFloat(true);
+      armFloatHide();
+      return;
+    }
+    const nid = noteAt(p.x, p.y, p.bar);
+    if (nid != null) {
+      showGrip(nid);
+      return;
+    }
+    if (gripFor != null) {
+      hideGrip();
+      return;
+    }
     tapBar(p.bar);
   });
   box.addEventListener("pointercancel", () => (press = null));
   box.addEventListener("contextmenu", (e) => e.preventDefault());
+  const onDocDown = (e: PointerEvent) => {
+    if (gripFor == null) return;
+    const t = e.target as Element;
+    if (gripCard.contains(t) || box.contains(t)) return;
+    hideGrip();
+  };
+  document.addEventListener("pointerdown", onDocDown);
+
+  // ------------------------------------------------------------ Querformat: schwebender Knopf
+  function showFloat(on: boolean) {
+    floatCtl.classList.toggle("away", !on);
+  }
+  function armFloatHide() {
+    window.clearTimeout(floatTimer);
+    floatTimer = window.setTimeout(() => {
+      if (playingTl) showFloat(false);
+    }, FLOAT_HIDE_MS);
+  }
 
   // ------------------------------------------------------------ Größe, Hintergrund, Verlassen
   const ro = new ResizeObserver(() => {
@@ -671,88 +655,42 @@ export const songView: View = (root, ctx) => {
   ro.observe(box);
   ro.observe(player);
   const onVisibility = () => {
-    if (!document.hidden) return;
-    stop();
-    follow.stopRun();
+    if (document.hidden) stop();
+  };
+  const onScroll = () => {
+    if (gripFor != null) hideGrip();
   };
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("wheel", userScrolled, { passive: true });
   window.addEventListener("touchmove", userScrolled, { passive: true });
   window.addEventListener("keydown", onKey);
+  window.addEventListener("scroll", onScroll, { passive: true });
 
-  // ------------------------------------------------------------ Mitspielen
-  const follow = mountFollow(main, {
-    ctx,
-    song,
-    full,
-    noteById,
-    section: () => section,
-    clearSection: () => {
-      section = null;
-      extendable = false;
-      selectionChanged();
-    },
-    percent: () => percent,
-    setPercent: (p, save) => {
-      percent = p;
-      range.value = String(p);
-      showTempo();
-      if (save) {
-        prefs.tempo = percent;
-        ctx.data.songs[song.id] = prefs;
-        ctx.save();
-      }
-    },
-    setCur,
-    playhead: (tl, q) => playhead.show(tl, q),
-    paint,
-    clearPaint,
-    scrollTo: (bar, force) => {
-      if (force) followedSys = -1;
-      keepVisible(bar, force);
-    },
-    changed: () => updateHint(),
-  });
-
-  // ------------------------------------------------------------ Umschalter „Anhören | Mitspielen“
-  const setMode = (m: SongMode) => {
-    if (m === mode || follow.running) return;
-    mode = m;
-    if (m === "follow") {
-      stop();
-      userScrollUntil = 0;
-      followedSys = -1;
-      follow.enter();
-    } else {
-      follow.exit();
-      followedSys = -1;
-      resetUi();
-    }
-    markBars();
-    updateHint();
-  };
-  for (const t of modeTabs) t.addEventListener("click", () => setMode(t.dataset.mode as SongMode));
-
-  if (ownEntry) mountOwnBox(main.querySelector(".ownbox") as HTMLElement, ctx, ownEntry, () => {
-    stop();
-    follow.exit();
-  });
+  if (ownEntry)
+    mountOwnBox(
+      main.querySelector(".ownbox") as HTMLElement,
+      ctx,
+      ownEntry,
+      () => stop(),
+      () => ctx.go(`#/lied/${encodeURIComponent(song.id)}`),
+    );
   draw();
   resetUi();
-  if (follow.active) mode = "follow"; // nach erteilter Mikrofon-Erlaubnis gleich wieder im Mitspielen
-  markBars();
   updateHint();
   // Für automatische Tests
-  (window as unknown as { __lied: unknown }).__lied = { song, full, player: songPlayer, timeline: () => playingTl, follow: () => follow.debug() };
+  (window as unknown as { __lied: unknown }).__lied = { song, full, player: songPlayer, timeline: () => playingTl, percent: () => percent };
 
   return () => {
-    follow.destroy();
     stop();
+    hideGrip();
     press = null;
     ro.disconnect();
+    window.clearTimeout(floatTimer);
     document.removeEventListener("visibilitychange", onVisibility);
+    document.removeEventListener("pointerdown", onDocDown);
     window.removeEventListener("wheel", userScrolled);
     window.removeEventListener("touchmove", userScrolled);
     window.removeEventListener("keydown", onKey);
+    window.removeEventListener("scroll", onScroll);
   };
 };

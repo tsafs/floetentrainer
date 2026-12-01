@@ -1,7 +1,8 @@
 // Menü oben rechts: Öffnen, Schließen auf allen Wegen, Einträge, Markierung, wo es fehlt.
 import { expect, test, type Page } from "@playwright/test";
-import { sampleData } from "./seed";
-import { answer, FAKE_MIC, menuTo, next, seed, skipIntros } from "./util";
+import { emptyData, menuTo, seed } from "./util";
+
+const sampleData = emptyData;
 
 const menuBtn = (page: Page) => page.getByRole("button", { name: "Menü", exact: true });
 const menu = (page: Page) => page.getByRole("dialog", { name: "Menü" });
@@ -20,9 +21,9 @@ test("Einträge in der abgestimmten Reihenfolge, Fokus auf dem ersten, aktuelle 
   await expect(menuBtn(page)).toHaveAttribute("aria-controls", "menu");
   await openMenu(page);
   const links = menu(page).getByRole("link");
-  await expect(links).toHaveText(["Startseite", "Lieder", "Grifftabelle", "Stimmgerät", "Flöte einstellen", "Einstellungen"]);
+  await expect(links).toHaveText(["Liederbuch", "Lied hinzufügen", "Grifftabelle", "Einstellungen"]);
   await expect(links.first()).toBeFocused();
-  await expect(menu(page).locator('[aria-current="page"]')).toHaveText("Startseite");
+  await expect(menu(page).locator('[aria-current="page"]')).toHaveText("Liederbuch");
   // Der Rest der Seite ist gesperrt
   await expect(page.locator("#app")).toHaveJSProperty("inert", true);
 
@@ -75,9 +76,9 @@ test("Eintrag führt zur Seite; Zurück danach führt zur vorigen Seite; aktuell
     new MutationObserver(() => (window as unknown as { __countRender(): void }).__countRender()).observe(app, { childList: true });
   });
 
-  await menuTo(page, "Lieder");
-  await expect(page).toHaveURL(/#\/lieder$/);
-  await expect(page.getByRole("heading", { name: "Lieder", exact: true })).toBeVisible();
+  await menuTo(page, "Lied hinzufügen");
+  await expect(page).toHaveURL(/#\/lied-hinzufuegen$/);
+  await expect(page.getByRole("heading", { name: "Lied hinzufügen", exact: true })).toBeVisible();
   await page.waitForTimeout(150);
   expect(renders).toBe(1); // genau einmal gezeichnet
 
@@ -91,10 +92,8 @@ test("Eintrag führt zur Seite; Zurück danach führt zur vorigen Seite; aktuell
   expect(renders).toBe(0);
   await expect(page).toHaveURL(/#\/griffe$/);
 
-  await menuTo(page, "Startseite");
-  await expect(page.getByRole("heading", { name: "Flötentrainer" })).toBeVisible();
-  await menuTo(page, "Flöte einstellen");
-  await expect(page).toHaveURL(/#\/floete$/);
+  await menuTo(page, "Liederbuch");
+  await expect(page.getByRole("heading", { name: "Liederbuch" })).toBeVisible();
   await menuTo(page, "Einstellungen");
   await expect(page.getByRole("heading", { name: "Einstellungen" })).toBeVisible();
 });
@@ -113,29 +112,15 @@ test("Tab läuft in der Leiste im Kreis", async ({ page }) => {
   await expect(menu(page).getByRole("button", { name: "Menü schließen" })).toBeFocused();
 });
 
-test("Menüknopf auf den Unterseiten, auch Liederliste, Liedseite und Lied hinzufügen", async ({ page }) => {
+test("Menüknopf auf allen Seiten: Liederbuch, Liedseite, Lied hinzufügen, Einstellungen, Grifftabelle, Tonseite", async ({ page }) => {
   await seed(page, sampleData());
-  for (const route of ["#/lieder", "#/lied/haenschen-klein", "#/lied-hinzufuegen", "#/einstellungen", "#/griffe", "#/ton/fis1", "#/stimmgeraet", "#/floete", "#/mikrofon"]) {
+  for (const route of ["", "#/lied/haenschen-klein", "#/lied-hinzufuegen", "#/einstellungen", "#/griffe", "#/ton/fis1"]) {
     await page.goto("./" + route);
     await expect(menuBtn(page), route).toBeVisible();
     const box = (await menuBtn(page).boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
   }
-});
-
-test("kein Menü in der Übung und auf dem Sitzungsende", async ({ page }) => {
-  await seed(page, sampleData());
-  await page.goto("./");
-  await page.getByRole("button", { name: /Üben/ }).click();
-  await skipIntros(page);
-  await expect(page.getByRole("button", { name: "Sitzung beenden" })).toHaveCount(1);
-  await expect(menuBtn(page)).toHaveCount(0);
-  await answer(page, true);
-  await next(page);
-  await page.getByRole("button", { name: "Sitzung beenden" }).click();
-  await expect(page).toHaveURL(/#\/ende$/);
-  await expect(menuBtn(page)).toHaveCount(0);
 });
 
 test("kein Menü auf der Seite „Daten nicht lesbar“", async ({ page }) => {
@@ -145,39 +130,19 @@ test("kein Menü auf der Seite „Daten nicht lesbar“", async ({ page }) => {
   await expect(menuBtn(page)).toHaveCount(0);
 });
 
-test("Stimmgerät aus dem Menü startet das Mikrofon gleich", async ({ page }) => {
-  await page.addInitScript(FAKE_MIC);
-  await seed(page, sampleData());
-  await page.goto("./#/griffe");
-  await menuTo(page, "Stimmgerät");
-  await expect(page).toHaveURL(/#\/stimmgeraet$/);
-  await page.waitForFunction(() => (window as never as { __osc: unknown }).__osc !== null);
-  await expect(page.getByRole("button", { name: "Mikrofon einschalten" })).toHaveCount(0);
-});
-
-test("Querformat 740 × 360: zwei Spalten (3 + 3, spaltenweise), alles ohne Scrollen sichtbar", async ({ page }) => {
+test("Querformat 740 × 360: alle Einträge ohne Scrollen sichtbar", async ({ page }) => {
   await page.setViewportSize({ width: 740, height: 360 });
   await seed(page, sampleData());
   await page.goto("./");
   await openMenu(page);
   const box = (await menu(page).boundingBox())!;
-  expect(box.width).toBeGreaterThan(400);
-  expect(box.width).toBeLessThanOrEqual(460);
   expect(box.x + box.width).toBeCloseTo(740, 0); // rechts angedockt
   const links = menu(page).getByRole("link");
-  const boxes = [];
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 4; i++) {
     await expect(links.nth(i)).toBeInViewport({ ratio: 1 });
-    boxes.push((await links.nth(i).boundingBox())!);
-    expect(boxes[i].height).toBeGreaterThanOrEqual(44);
+    expect((await links.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
-  // linke Spalte Startseite … Grifftabelle, rechte Stimmgerät … Einstellungen
-  for (let i = 1; i < 3; i++) expect(boxes[i].x).toBe(boxes[0].x);
-  for (let i = 4; i < 6; i++) expect(boxes[i].x).toBe(boxes[3].x);
-  expect(boxes[3].x).toBeGreaterThan(boxes[0].x + 100);
-  expect(boxes[3].y).toBe(boxes[0].y);
-  expect(await menu(page).evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
-  await links.nth(5).click();
+  await links.nth(3).click();
   await expect(page.getByRole("heading", { name: "Einstellungen" })).toBeVisible();
 });
 
@@ -189,7 +154,7 @@ for (const vp of [
     await page.setViewportSize(vp);
     await seed(page, sampleData());
     const spots: { x: number; y: number; width: number; height: number }[] = [];
-    for (const route of ["", "#/einstellungen", "#/lieder", "#/lied/alle-meine-entchen", "#/griffe"]) {
+    for (const route of ["", "#/einstellungen", "#/lied-hinzufuegen", "#/griffe"]) {
       await page.goto("./" + route);
       const b = (await menuBtn(page).boundingBox())!;
       spots.push(b);
@@ -223,30 +188,6 @@ test("Neu geladen bei offenem Menü: kein überzähliger Verlaufseintrag", async
   await expect(page).toHaveURL(/#\/griffe$/);
 });
 
-test("kein Menüknopf auf der Willkommensseite beim allerersten Start", async ({ page }) => {
-  await seed(page, null);
-  await page.goto("./");
-  await expect(page.getByRole("heading", { name: "Willkommen" })).toBeVisible();
-  await expect(menuBtn(page)).toHaveCount(0);
-});
-
-test("Stimmgerät aus dem Menü übernimmt ein schon laufendes Mikrofon (von „Flöte einstellen“)", async ({ page }) => {
-  await page.addInitScript(FAKE_MIC);
-  await seed(page, sampleData());
-  await page.goto("./#/floete");
-  await page.evaluate(() => (window as never as { __mic: { start(): Promise<void> } }).__mic.start());
-  await page.waitForFunction(() => (window as never as { __mic: { running: boolean } }).__mic.running);
-  await menuTo(page, "Stimmgerät");
-  await expect(page).toHaveURL(/#\/stimmgeraet$/);
-  await expect(page.getByTestId("tuner-name")).toBeVisible();
-  expect(await page.evaluate(() => (window as never as { __mic: { running: boolean } }).__mic.running)).toBe(true);
-  await expect(page.getByRole("button", { name: "Mikrofon einschalten" })).toBeHidden();
-  // Die Übergabe gilt nur einmal: Verlassen des Stimmgeräts schaltet das Mikrofon wie gewohnt aus
-  await menuTo(page, "Grifftabelle");
-  await expect(page).toHaveURL(/#\/griffe$/);
-  expect(await page.evaluate(() => (window as never as { __mic: { running: boolean } }).__mic.running)).toBe(false);
-});
-
 test("Tastatur: der Menüknopf kommt beim Tabben vor dem Seiteninhalt", async ({ page }) => {
   await seed(page, sampleData());
   await page.goto("./#/griffe");
@@ -256,17 +197,17 @@ test("Tastatur: der Menüknopf kommt beim Tabben vor dem Seiteninhalt", async ({
 
 test("Seitenwechsel bei offenem Menü: ein Zurück je sichtbarer Seite", async ({ page }) => {
   await seed(page, sampleData());
-  await page.goto("./#/lieder");
+  await page.goto("./#/lied-hinzufuegen");
   await page.evaluate(() => (location.hash = "#/griffe"));
   await expect(page).toHaveURL(/#\/griffe$/);
   await openMenu(page);
-  // z. B. verweigertes Mikrofon: Die App wechselt selbst die Seite, während das Menü offen ist
+  // Die App wechselt selbst die Seite (z. B. nach dem Hinzufügen eines Lieds), während das Menü offen ist
   await page.evaluate(() => (location.hash = "#/einstellungen"));
   await expect(page).toHaveURL(/#\/einstellungen$/);
   await expect(menu(page)).toBeHidden();
   await page.evaluate(() => history.back());
   await expect(page).toHaveURL(/#\/griffe$/);
   await page.evaluate(() => history.back());
-  await expect(page).toHaveURL(/#\/lieder$/);
-  await expect(page.getByRole("heading", { name: "Lieder", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/#\/lied-hinzufuegen$/);
+  await expect(page.getByRole("heading", { name: "Lied hinzufügen", exact: true })).toBeVisible();
 });

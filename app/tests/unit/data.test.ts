@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { activeFlute, DATA_VERSION, defaultData, newFluteId, normalizeData } from "../../src/store/data";
-import { backupJson, keepDeviceSettings, loadData, parseBackup, saveData, STORAGE_KEY } from "../../src/store/storage";
-import { TODAY } from "./helpers";
+import { DATA_VERSION, defaultData, isFav, markRecent, normalizeData, RECENT_MAX, toggleFav, type AppData } from "../../src/store/data";
+import { backupJson, loadData, parseBackup, saveData, STORAGE_KEY } from "../../src/store/storage";
 
 class MemStorage {
   m = new Map<string, string>();
@@ -26,17 +25,40 @@ class MemStorage {
 }
 const mem = () => new MemStorage() as unknown as Storage;
 
+const ABC = "X:1\nT:Test\nM:4/4\nL:1/4\nK:G\nG A B c|d4|]\n";
+
+/** Daten der Version 2, wie die bisherige App sie gespeichert hat (Lernstand, Flöten, eigene Lieder) */
+function v2(): Record<string, unknown> {
+  return {
+    version: 2,
+    app: "floetentrainer",
+    settings: { sessionMinutes: 5, sessionCards: 20, theme: "dark", headphones: true, followMode: "beat", inputLatencyMs: { speaker: 120, headphones: null } },
+    stages: { lesen: "l3", spielen: "s2" },
+    countFrom: { lesen: 0, spielen: 0 },
+    cards: { "h1|name": { box: 3, day: "2026-11-13", session: 2 } },
+    history: { lesen: { h1: [[1, "2026-11-13", 5]] }, spielen: {} },
+    introduced: { lesen: ["h1"], spielen: [] },
+    days: ["2026-11-13"],
+    sessions: 4,
+    songs: { "jingle-bells": { tempo: 80, best: { x: 1 } }, "alle-meine-entchen": { tempo: 300 } },
+    ownSongs: [{ id: "abc-test", title: "Test", abc: ABC, number: 1, index: 0, shift: 12, added: 1700000000000 }],
+    flutes: [{ id: "floete-1", name: "Meine Flöte", tuning: { hz: 442, known: true }, offsets: {}, updated: 0 }],
+    activeFlute: "floete-1",
+  };
+}
+
 describe("Speichern", () => {
   it("leerer Speicher: Standardwerte", () => {
     const r = loadData(mem());
     expect(r.ok && r.fresh).toBe(true);
+    expect(r.ok && r.data).toEqual(defaultData());
   });
   it("speichern und laden ergibt dasselbe", () => {
     const s = mem();
     const d = defaultData();
-    d.cards["h1|name"] = { box: 3, day: TODAY, session: 2 };
-    d.history.lesen.h1 = [[1, TODAY, 5]];
-    d.days = [TODAY];
+    d.songs["jingle-bells"] = { tempo: 90, fav: true };
+    d.recent = ["jingle-bells", "o-tannenbaum"];
+    d.settings.sound = "click";
     saveData(d, s);
     const r = loadData(s);
     expect(r.ok && r.data).toEqual(d);
@@ -53,182 +75,106 @@ describe("Speichern", () => {
     s.setItem(STORAGE_KEY, JSON.stringify({ ...defaultData(), version: DATA_VERSION + 1 }));
     const r = loadData(s);
     expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/neueren Version/);
   });
 });
 
-describe("Umwandlung und Prüfung", () => {
-  it("Griffwechsel (pairs): optional, Fehlerhaftes still weg, höchstens 10 je Paar", () => {
-    expect(normalizeData({ version: 2 }).pairs).toBeUndefined();
+describe("Version 3", () => {
+  it("Standard: Version 3, keine Favoriten, Klang Melodie", () => {
+    const d = defaultData();
+    expect(d.version).toBe(3);
+    expect(DATA_VERSION).toBe(3);
+    expect(d).toEqual({ version: 3, app: "floetentrainer", settings: { theme: "auto", sound: "melody", metronome: false }, songs: {}, recent: [], ownSongs: [] });
+  });
+
+  it("Umwandlung aus Version 2: Lernstand und Flöten fallen weg, Tempo, Darstellung und eigene Lieder bleiben", () => {
+    const d = normalizeData(v2());
+    expect(d.version).toBe(3);
+    expect(Object.keys(d).sort()).toEqual(["app", "ownSongs", "recent", "settings", "songs", "version"]);
+    expect(d.settings).toEqual({ theme: "dark", sound: "melody", metronome: false });
+    // Tempo bleibt (begrenzt), alte Bestwerte nicht
+    expect(d.songs).toEqual({ "jingle-bells": { tempo: 80 }, "alle-meine-entchen": { tempo: 120 } });
+    expect(d.ownSongs).toEqual([
+      { id: "abc-test", title: "Test", format: "abc", source: ABC, number: 1, index: 0, shift: 12, added: 1700000000000, composer: "", genres: [], moods: [] },
+    ]);
+  });
+
+  it("Umwandlung aus Version 0 und 1 läuft bis Version 3 durch", () => {
+    expect(normalizeData({ settings: { theme: "light" } }).settings.theme).toBe("light");
+    const d1 = normalizeData({ version: 1, app: "floetentrainer", songs: { "o-tannenbaum": { tempo: 70 } } });
+    expect(d1.version).toBe(3);
+    expect(d1.ownSongs).toEqual([]);
+    expect(d1.songs).toEqual({ "o-tannenbaum": { tempo: 70 } });
+  });
+
+  it("eine Version-2-Sicherung lässt sich einlesen", () => {
+    const d = parseBackup(JSON.stringify(v2()));
+    expect(d.version).toBe(3);
+    expect(d.ownSongs[0].source).toBe(ABC);
+  });
+
+  it("Favoriten: nur true zählt; toggleFav schaltet und räumt leere Einträge weg", () => {
+    const d = normalizeData({ version: 3, songs: { a: { fav: true }, b: { fav: "ja" }, c: { fav: false, tempo: 90 } } });
+    expect(d.songs).toEqual({ a: { fav: true }, c: { tempo: 90 } });
+    expect(isFav(d, "a")).toBe(true);
+    expect(toggleFav(d, "a")).toBe(false);
+    expect(d.songs.a).toBeUndefined();
+    expect(toggleFav(d, "c")).toBe(true);
+    expect(d.songs.c).toEqual({ tempo: 90, fav: true });
+  });
+
+  it("zuletzt gespielt: neueste zuerst, ohne Doppelte, höchstens 10; Fehlerhaftes fällt still weg", () => {
+    const d = defaultData();
+    for (let i = 0; i < 12; i++) markRecent(d, `lied-${i}`);
+    markRecent(d, "lied-5");
+    expect(d.recent[0]).toBe("lied-5");
+    expect(d.recent.length).toBe(RECENT_MAX);
+    expect(new Set(d.recent).size).toBe(RECENT_MAX);
+    const n = normalizeData({ version: 3, recent: ["a", "a", 3, "UNGÜLTIG!", "b"] });
+    expect(n.recent).toEqual(["a", "b"]);
+  });
+
+  it("Klang und Metronom: Unbekanntes fällt auf den Standard zurück", () => {
+    expect(normalizeData({ version: 3, settings: { sound: "silent", metronome: true } }).settings).toEqual({ theme: "auto", sound: "silent", metronome: true });
+    expect(normalizeData({ version: 3, settings: { sound: "laut", metronome: "ja", theme: "bunt" } }).settings).toEqual({ theme: "auto", sound: "melody", metronome: false });
+  });
+
+  it("eigene Lieder: Format, Merkmale und Komponist werden geprüft", () => {
     const d = normalizeData({
-      version: 2,
-      pairs: { "h1-c2": [1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0], "x1-c2": [1], "g1-a1": "kaputt", "e1-fis1": [1, 2, 0] },
-    });
-    expect(d.pairs).toEqual({ "h1-c2": [1, 1, 1, 1, 1, 1, 1, 1, 0, 0], "e1-fis1": [1, 0] });
-  });
-  it("Sicherheit (points): optional, zwischen 0 und 10, Fehlerhaftes still weg", () => {
-    expect(normalizeData({ version: 2 }).points).toBeUndefined();
-    const d = normalizeData({ version: 2, points: { lesen: { h1: 8, d2: 14, x1: 3, a1: "viel", g1: -1 }, spielen: "kaputt" } });
-    expect(d.points).toEqual({ lesen: { h1: 8, d2: 10, g1: 0 }, spielen: {} });
-  });
-  it("Version 0 (ohne Versionsnummer, Stufen als Zahlen) wird umgewandelt", () => {
-    const d = normalizeData({ level: { lesen: 3, spielen: 5 }, cards: { "h1|name": { box: 2, day: TODAY } } });
-    expect(d.version).toBe(DATA_VERSION);
-    expect(d.stages).toEqual({ lesen: "e1-d1", spielen: "e1-d1" }); // Spielen ≤ Lesen
-    expect(d.cards["h1|name"]).toEqual({ box: 2, day: TODAY, session: 0 });
-  });
-  it("Stufen werden über Kennungen gespeichert, unbekannte fallen auf 1", () => {
-    expect(normalizeData({ version: 1, stages: { lesen: "hoch-stamm", spielen: "gibt-es-nicht" } }).stages).toEqual({
-      lesen: "hoch-stamm",
-      spielen: "erste-toene",
-    });
-  });
-  it("Einstellungen werden auf sinnvolle Grenzen gebracht", () => {
-    const d = normalizeData({ version: 1, settings: { toleranceCents: 500, tuningHz: 442 } });
-    expect(d.settings.toleranceCents).toBe(50);
-    // der alte Stimmton für alle wird zum (unbekannten) Stimmton der Flöte
-    expect(activeFlute(d).tuning).toEqual({ hz: 442, known: false });
-    expect("tuningHz" in d.settings).toBe(false);
-    expect(d.settings.sessionCards).toBe(20);
-  });
-  it("Darstellung: auto, hell oder dunkel; Unbekanntes fällt auf auto zurück", () => {
-    expect(normalizeData({ version: 1 }).settings.theme).toBe("auto");
-    expect(normalizeData({ version: 1, settings: { theme: "light" } }).settings.theme).toBe("light");
-    expect(normalizeData({ version: 1, settings: { theme: "dark" } }).settings.theme).toBe("dark");
-    expect(normalizeData({ version: 1, settings: { theme: "lila" } }).settings.theme).toBe("auto");
-    expect(normalizeData({ version: 1, settings: { theme: 3 } }).settings.theme).toBe("auto");
-  });
-  it("Antworten: höchstens 20 je Ton", () => {
-    const list = Array.from({ length: 30 }, (_, i) => [1, TODAY, i]);
-    expect(normalizeData({ version: 1, history: { lesen: { h1: list } } }).history.lesen.h1).toHaveLength(20);
-  });
-  it("fehlerhafte Sicherungen werden abgelehnt", () => {
-    expect(() => parseBackup("nicht json")).toThrow(/JSON/);
-    expect(() => parseBackup(JSON.stringify({ app: "etwas-anderes" }))).toThrow(/keine Sicherung/);
-    expect(() => parseBackup(JSON.stringify({ app: "floetentrainer", version: 1, cards: { "h1|name": { box: "x" } } }))).toThrow();
-    expect(() => parseBackup(JSON.stringify({ app: "floetentrainer", version: 1, history: { lesen: { h1: [[2, TODAY, 1]] } } }))).toThrow();
-  });
-  it("gültige Sicherung wird eingelesen", () => {
-    const d = defaultData();
-    d.stages.lesen = "c1";
-    d.days = [TODAY];
-    const back = parseBackup(JSON.stringify({ ...d, savedAt: "x" }));
-    expect(back.stages.lesen).toBe("c1");
-    expect(back.days).toEqual([TODAY]);
-  });
-});
-
-describe("Einstellungen je Lied", () => {
-  it("ältere Daten ohne Feld: leer, ohne Versionssprung", () => {
-    const d = normalizeData({ version: 1, app: "floetentrainer" });
-    expect(d.version).toBe(DATA_VERSION);
-    expect(d.songs).toEqual({});
-  });
-  it("Tempo wird begrenzt, Fehlerhaftes still übergangen, kommt mit in die Sicherung", () => {
-    const d = normalizeData({
-      version: 1,
-      songs: { "jingle-bells": { tempo: 80 }, "stille-nacht": { tempo: 300 }, kaputt: 5, "Böse Kennung": { tempo: 90 }, x: { tempo: "schnell" } },
-    });
-    expect(d.songs).toEqual({ "jingle-bells": { tempo: 80 }, "stille-nacht": { tempo: 120 } });
-    const back = parseBackup(JSON.stringify({ ...d, savedAt: "x" }));
-    expect(back.songs["jingle-bells"].tempo).toBe(80);
-  });
-});
-
-describe("Mitspielen: Einstellungen; alte Bestwerte werden still verworfen", () => {
-  it("Standard: keine Kopfhörer, Warte-Modus; ältere Daten ohne die Felder bekommen den Standard (ohne Versionssprung)", () => {
-    expect(defaultData().settings).toMatchObject({ headphones: false, followMode: "wait" });
-    const d = normalizeData({ version: 2, app: "floetentrainer", settings: { tuningHz: 442 } });
-    expect(d.version).toBe(DATA_VERSION);
-    expect(DATA_VERSION).toBe(2);
-    expect(d.settings).toMatchObject({ headphones: false, followMode: "wait" });
-    expect(activeFlute(d).tuning.hz).toBe(442);
-  });
-
-  it("Kopfhörer und Art werden übernommen, Fehlerhaftes fällt still auf den Standard zurück", () => {
-    const ok = normalizeData({ ...defaultData(), settings: { ...defaultData().settings, headphones: true, followMode: "beat" } });
-    expect(ok.settings).toMatchObject({ headphones: true, followMode: "beat" });
-    const bad = normalizeData({ ...defaultData(), settings: { ...defaultData().settings, headphones: "ja", followMode: "schnell" } });
-    expect(bad.settings).toMatchObject({ headphones: false, followMode: "wait" });
-  });
-
-  it("Bestwerte aus älteren Daten sind kein Fehler, werden aber nicht übernommen; das Tempo bleibt", () => {
-    const d = normalizeData({
-      ...defaultData(),
-      songs: {
-        a: { tempo: 90, best: { wait: { hits: 45, total: 48, at: 5 }, beat: { hits: 50, total: 48 } } },
-        b: { best: { beat: { hits: 3.4, total: 7 }, wait: "gut" } },
-        e: { best: [1, 2] },
-      },
-    });
-    expect(d.version).toBe(DATA_VERSION);
-    expect(d.songs).toEqual({ a: { tempo: 90 } });
-  });
-
-  it("Sicherung mit alten Bestwerten lässt sich einlesen; Kopfhörer kommen mit, Bestwerte nicht", () => {
-    const d = defaultData();
-    d.settings.headphones = true;
-    d.settings.followMode = "beat";
-    const old = { ...JSON.parse(backupJson(d)), songs: { "jingle-bells": { tempo: 80, best: { beat: { hits: 40, total: 48, at: 123 } } } } };
-    const back = parseBackup(JSON.stringify(old));
-    expect(back.settings).toMatchObject({ headphones: true, followMode: "beat" });
-    expect(back.songs["jingle-bells"]).toEqual({ tempo: 80 });
-    expect(JSON.parse(backupJson(back)).songs["jingle-bells"].best).toBeUndefined();
-  });
-});
-
-describe("Flöten und Verzögerung (ohne Versionssprung)", () => {
-  it("Standard: eine Flöte „Meine Flöte“ ohne Werte; ältere Daten ohne Feld bekommen sie", () => {
-    const d = defaultData();
-    expect(d.flutes).toEqual([{ id: "floete-1", name: "Meine Flöte", tuning: { hz: 440, known: false }, offsets: {}, updated: 0 }]);
-    expect(d.activeFlute).toBe("floete-1");
-    expect(d.settings.inputLatencyMs).toEqual({ speaker: null, headphones: null });
-    const old = normalizeData({ version: 2, settings: { tuningHz: 442 } });
-    expect(old.flutes.length).toBe(1);
-    expect(activeFlute(old).name).toBe("Meine Flöte");
-    expect(old.settings.inputLatencyMs).toEqual({ speaker: null, headphones: null });
-    expect(DATA_VERSION).toBe(2);
-  });
-
-  it("Flöten hin und zurück über die Sicherung; Fehlerhaftes fällt still weg, Werte begrenzt", () => {
-    const d = defaultData();
-    d.flutes = [
-      { id: "floete-1", name: "Meine Flöte", tuning: { hz: 432.4, known: false }, offsets: { a1: -2.5, e1: 12 }, updated: 5 },
-      { id: "floete-2", name: "Holzflöte", tuning: { hz: 442, known: true }, offsets: {}, updated: 0 },
-    ];
-    d.activeFlute = "floete-2";
-    const back = parseBackup(backupJson(d));
-    expect(back.flutes).toEqual(d.flutes);
-    expect(back.activeFlute).toBe("floete-2");
-    const messy = normalizeData({
-      version: 2,
-      flutes: [
-        { id: "floete-1", name: "  ", tuning: { hz: 500, known: "ja" }, offsets: { a1: -300, xx: 3, dis1: 4, h1: "a" } },
-        { id: "floete-1", name: "doppelt" },
-        { id: "boese id", name: "x" },
-        "kaputt",
+      version: 3,
+      ownSongs: [
+        { id: "xml-lied", title: "Lied", format: "musicxml", source: "<score-partwise/>", composer: "  Silcher ", genres: ["folk", "unbekannt", "weihnachten", "folk"], moods: ["froehlich", 3] },
+        { id: "kaputte kennung", title: 5, format: "midi", source: ABC },
       ],
-      activeFlute: "floete-9",
     });
-    expect(messy.flutes).toEqual([{ id: "floete-1", name: "Meine Flöte", tuning: { hz: 466, known: false }, offsets: { a1: -120 }, updated: 0 }]);
-    expect(messy.activeFlute).toBe("floete-1");
-    expect(newFluteId(back.flutes)).toBe("floete-3");
+    expect(d.ownSongs[0]).toMatchObject({ id: "xml-lied", format: "musicxml", composer: "Silcher", genres: ["weihnachten", "folk"], moods: ["froehlich"] });
+    // unbekanntes Format gilt als ABC, fehlerhafte Kennung wird ersetzt
+    expect(d.ownSongs[1]).toMatchObject({ id: "abc-lied-2", title: "", format: "abc", genres: [], moods: [], composer: "" });
   });
 
-  it("Verzögerung je Kopfhörer-Zustand gehört zum Gerät: nicht in der Sicherung, beim Einlesen bleibt der Wert des Geräts", () => {
-    const d = defaultData();
-    d.settings.inputLatencyMs = { speaker: 140, headphones: 260 };
-    const json = backupJson(d);
-    expect(JSON.parse(json).settings.inputLatencyMs).toBeUndefined();
-    const other = defaultData();
-    other.settings.inputLatencyMs = { speaker: 90, headphones: null };
-    const incoming = parseBackup(json);
-    expect(incoming.settings.inputLatencyMs).toEqual({ speaker: null, headphones: null });
-    expect(keepDeviceSettings(incoming, other).settings.inputLatencyMs).toEqual({ speaker: 90, headphones: null });
-    // im Speicher des Geräts bleibt sie erhalten (begrenzt auf 0–400 ms)
-    const s = mem();
-    saveData(d, s);
-    const r = loadData(s);
-    expect(r.ok && r.data.settings.inputLatencyMs).toEqual({ speaker: 140, headphones: 260 });
-    expect(normalizeData({ version: 2, settings: { inputLatencyMs: { speaker: 900, headphones: "x" } } }).settings.inputLatencyMs).toEqual({ speaker: 400, headphones: null });
+  it("eigene Lieder ohne Quelltext machen die Daten ungültig (nie still verwerfen)", () => {
+    expect(() => normalizeData({ version: 3, ownSongs: [{ id: "abc-x", title: "x", format: "abc" }] })).toThrow(/Eigenes Lied Nr. 1/);
+    expect(() => normalizeData({ version: 3, ownSongs: "nein" })).toThrow(/Eigene Lieder/);
+  });
+
+  it("doppelte Kennungen eigener Lieder werden aufgelöst", () => {
+    const d = normalizeData({ version: 3, ownSongs: [{ id: "abc-x", source: ABC }, { id: "abc-x", source: ABC }] });
+    expect(d.ownSongs.map((o) => o.id)).toEqual(["abc-x", "abc-x-2"]);
+  });
+
+  it("Sicherung hin und zurück ergibt dieselben Daten", () => {
+    const d: AppData = defaultData();
+    d.settings = { theme: "light", sound: "silent", metronome: true };
+    d.songs = { "jingle-bells": { tempo: 85, fav: true } };
+    d.recent = ["jingle-bells"];
+    d.ownSongs = [{ id: "xml-a", title: "A", format: "musicxml", source: "<x/>", number: null, index: 0, shift: 0, added: 5, composer: "Bach", genres: ["klassik"], moods: ["ruhig"] }];
+    expect(parseBackup(backupJson(d))).toEqual(d);
+  });
+
+  it("fehlerhafte Sicherungen werden abgelehnt", () => {
+    expect(() => parseBackup("kein json")).toThrow(/kein gültiges JSON/);
+    expect(() => parseBackup(JSON.stringify({ app: "anderes" }))).toThrow(/keine Sicherung/);
+    expect(() => parseBackup(JSON.stringify({ app: "floetentrainer", version: -1 }))).toThrow(/Versionsnummer/);
+    expect(() => parseBackup(JSON.stringify({ app: "floetentrainer", version: 3, settings: "x" }))).toThrow(/Einstellungen/);
   });
 });

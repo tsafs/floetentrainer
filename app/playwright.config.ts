@@ -8,14 +8,13 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:4173/floetentrainer/",
     trace: "off",
-    // Ohne eigene Daten beginnt jeder Test wie nach „Von vorn beginnen“ (sonst käme die Willkommensseite,
-    // docs/app-startpunkt.md). Tests mit seed(page, null) sehen sie wie beim allerersten Start.
+    // Ohne eigene Daten beginnt jeder Test mit einem leeren Liederbuch (Datenformat Version 3).
     storageState: {
       cookies: [],
       origins: [
         {
           origin: "http://localhost:4173",
-          localStorage: [{ name: "floetentrainer", value: JSON.stringify({ version: 2, app: "floetentrainer", start: { lesen: "erste-toene", spielen: "erste-toene" } }) }],
+          localStorage: [{ name: "floetentrainer", value: JSON.stringify({ version: 3, app: "floetentrainer" }) }],
         },
       ],
     },

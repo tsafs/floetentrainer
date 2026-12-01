@@ -1,0 +1,132 @@
+// Liederbuch (Startseite): Favoriten, zuletzt gespielt, Suche, Filter, Sortierung, Stand beim Zurückkommen.
+import { expect, test, type Page } from "@playwright/test";
+import { emptyData, seed, stored } from "./util";
+
+const list = (page: Page) => page.getByTestId("songlist");
+const rowTitles = (page: Page) => list(page).locator("li .st").evaluateAll((els) => els.map((e) => e.firstChild!.textContent!.trim()));
+
+test("leeres Liederbuch: Hinweis bei den Favoriten, alle Heft-Lieder alphabetisch, ohne „zuletzt gespielt“", async ({ page }) => {
+  await seed(page, emptyData());
+  await page.goto("./");
+  await expect(page.getByRole("heading", { name: "Liederbuch" })).toBeVisible();
+  await expect(page.getByTestId("favs")).toContainText("Tippe bei einem Lied auf den Stern");
+  await expect(page.getByTestId("recent")).toHaveCount(0);
+  const t = await rowTitles(page);
+  expect(t.length).toBe(38);
+  expect(t[0]).toBe("ABC, die Katze lief im Schnee");
+  await expect(page.getByTestId("count")).toHaveText("38");
+  // jede Zeile zeigt Komponist, Umfang und Schwierigkeit
+  const jb = list(page).locator('li[data-song="jingle-bells"]');
+  await expect(jb).toContainText("James Lord Pierpont");
+  await expect(jb.locator(".rng")).toHaveText("d1–e2");
+  await expect(jb.locator(".dots")).toHaveAttribute("aria-label", /Schwierigkeit/);
+});
+
+test("Stern in der Liste: Favorit erscheint oben als Kachel, wieder abwählbar; Scrollstand bleibt", async ({ page }) => {
+  await seed(page, emptyData());
+  await page.goto("./");
+  const star = list(page).locator('li[data-song="tourdion"] .favbtn');
+  await star.scrollIntoViewIfNeeded();
+  const y = await page.evaluate(() => window.scrollY);
+  await star.click();
+  await expect(page.getByTestId("favs").locator(".tile")).toHaveText([/Tourdion/]);
+  expect(await page.evaluate(() => window.scrollY)).toBe(y);
+  await expect(list(page).locator('li[data-song="tourdion"] .favbtn')).toHaveAttribute("aria-pressed", "true");
+  expect((await stored(page)).songs.tourdion.fav).toBe(true);
+  await page.getByTestId("favs").getByRole("link", { name: /Tourdion/ }).click();
+  await expect(page.locator(".songhead h1")).toHaveText("Tourdion");
+  await page.goBack();
+  await list(page).locator('li[data-song="tourdion"] .favbtn').click();
+  await expect(page.getByTestId("favs").locator(".tile")).toHaveCount(0);
+});
+
+test("Suche filtert sofort nach Titel und Komponist; nichts gefunden ergibt einen Hinweis", async ({ page }) => {
+  await seed(page, emptyData());
+  await page.goto("./");
+  await page.getByTestId("search").fill("eyck");
+  expect(await rowTitles(page)).toEqual(["Doen Daphne d’over schoone Maeght", "Engels Nachtegaeltje", "Malle Symen", "Onder de Linde groene"]);
+  await expect(page.getByTestId("count")).toHaveText("4 von 38");
+  await page.getByTestId("search").fill("noel");
+  expect(await rowTitles(page)).toEqual(["Noël nouvelet"]);
+  await page.getByTestId("search").fill("xyzzy");
+  await expect(page.getByTestId("no-songs")).toContainText("Kein Lied passt zu „xyzzy“");
+});
+
+test("Filter: Rubrik und Stimmung kombiniert; Anzahl am Knopf; bleiben nach Neuladen; zurücksetzen", async ({ page }) => {
+  await seed(page, emptyData());
+  await page.goto("./");
+  const filters = page.locator(".filters");
+  await expect(filters).toBeHidden();
+  await page.getByRole("button", { name: "Filter" }).click();
+  await expect(filters).toBeVisible();
+  await filters.getByRole("button", { name: "Weihnachten" }).click();
+  await filters.getByRole("button", { name: "fröhlich" }).click();
+  await expect(page.getByTestId("filter-count")).toHaveText("2");
+  const t = await rowTitles(page);
+  expect(t).toContain("Jingle Bells");
+  expect(t).not.toContain("Stille Nacht, heilige Nacht");
+  expect(t).not.toContain("Hänschen klein");
+  await filters.getByRole("button", { name: "schnell" }).click();
+  expect(await rowTitles(page)).toEqual(["Jingle Bells"]);
+  await page.reload();
+  expect(await rowTitles(page)).toEqual(["Jingle Bells"]);
+  await expect(page.getByTestId("filter-count")).toHaveText("3");
+  await page.getByRole("button", { name: "Filter" }).click();
+  await page.getByRole("button", { name: "Filter zurücksetzen" }).click();
+  await expect(page.getByTestId("filter-count")).toHaveText("");
+  expect((await rowTitles(page)).length).toBe(38);
+});
+
+test("Sortierung: Komponist und Rubrik gruppieren, Schwierigkeit in drei Gruppen; die Wahl bleibt", async ({ page }) => {
+  await seed(page, emptyData());
+  await page.goto("./");
+  const sort = page.getByTestId("sort");
+  await sort.selectOption("composer");
+  await expect(list(page).locator(".grouph").first()).toContainText("Thoinot Arbeau");
+  // in der Komponisten-Ansicht steht der Name nicht noch einmal in jeder Zeile
+  await expect(list(page).locator("li .cmp").first()).toBeHidden();
+  await sort.selectOption("genre");
+  await expect(list(page).locator(".grouph").first()).toContainText("Weihnachten");
+  await sort.selectOption("difficulty");
+  await expect(list(page).locator(".grouph")).toHaveText([/Leicht/, /Mittel/, /Anspruchsvoll/]);
+  await page.reload();
+  await expect(page.getByTestId("sort")).toHaveValue("difficulty");
+});
+
+test("Zurück von einem Lied: an derselben Stelle der Liste", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await seed(page, emptyData());
+  await page.goto("./");
+  const link = list(page).locator('li[data-song="the-water-is-wide"] a');
+  await link.scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollBy(0, 120));
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(1000);
+  await link.click();
+  await expect(page.locator(".songhead h1")).toHaveText("The Water Is Wide");
+  await page.getByRole("link", { name: "Zurück" }).click();
+  await expect(page.getByRole("heading", { name: "Liederbuch" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+  // mit der Zurück-Geste des Browsers ebenso
+  await link.click();
+  await expect(page.locator(".songhead h1")).toHaveText("The Water Is Wide");
+  await page.goBack();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+});
+
+test("zuletzt gespielt: die letzten drei, neueste zuerst", async ({ page }) => {
+  await seed(page, { ...emptyData(), recent: ["tourdion", "greensleeves", "musette", "o-tannenbaum"] });
+  await page.goto("./");
+  await expect(page.getByTestId("recent").locator("li .st")).toHaveText(["Tourdion", "Greensleeves", "Musette"]);
+});
+
+test("Querformat: das Liederbuch läuft über die volle Breite in einer Spalte", async ({ page }) => {
+  await page.setViewportSize({ width: 740, height: 360 });
+  await seed(page, emptyData());
+  await page.goto("./");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(740);
+  const a = (await list(page).locator("li").nth(0).boundingBox())!;
+  const b = (await list(page).locator("li").nth(1).boundingBox())!;
+  expect(b.x).toBe(a.x);
+  expect(b.y).toBeGreaterThan(a.y);
+});

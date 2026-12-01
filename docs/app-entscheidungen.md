@@ -1,5 +1,10 @@
 # Flötentrainer-App: Entscheidungen
 
+> **Hinweis (01.12.2026):** Die App ist jetzt ein Liederbuch (`docs/app-liederbuch.md`, gilt vorrangig).
+> Sitzungen, Karten, Stufen, Übungsarten, Rückmeldung (Abschnitte 1–5) und alles mit Mikrofon sind entfallen.
+> Gültig bleiben die Gestaltung (Abschnitt 7) und die Technik (Abschnitt 8), soweit sie nicht das Training
+> betreffen.
+
 Ergebnis der Abstimmung mit der Nutzerin (13.11.2026), danach unabhängig geprüft und nachgeschärft.
 Ergänzt und präzisiert `docs/app-prompt.md`. **Bei Widersprüchen gilt dieses Dokument.**
 

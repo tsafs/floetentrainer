@@ -1,48 +1,28 @@
 // Einstieg: Daten laden, Seiten über #-Adressen wechseln, Updates auf der Startseite übernehmen.
 
 import "./styles.css";
-import { mic } from "./audio/mic";
 import type { Ctx, View } from "./ui/common";
 import { topbar } from "./ui/common";
-import { homeView } from "./ui/home";
-import { chartView, micHelpView, summaryView } from "./ui/pages";
-import { practiceView } from "./ui/practice";
-import { bandView } from "./ui/band";
-import { fluteView } from "./ui/flute";
+import { libraryView } from "./ui/home";
+import { chartView } from "./ui/pages";
 import { settingsView } from "./ui/settings";
 import { toneView } from "./ui/tone";
 import { songAddView } from "./ui/own-songs";
-import { songListView, songView } from "./ui/songs";
+import { songView } from "./ui/songs";
 import { installMenu } from "./ui/menu";
-import { startpointView, welcomeView } from "./ui/startpoint";
-import { needsWelcome } from "./srs/startpoint";
 import { applyTheme } from "./ui/theme";
-import { tunerView } from "./ui/tuner";
-import { testboardView } from "./ui/testboard";
-import { echoView } from "./ui/echo";
 import { defaultData } from "./store/data";
-import { dayKey } from "./store/dates";
 import { backupFileName, keepBrokenCopy, loadData, parseBackup, requestPersistence, saveData } from "./store/storage";
 
 const root = document.getElementById("app")!;
 
 const ROUTES: Record<string, View> = {
-  "": homeView,
-  uebung: practiceView,
-  notenband: bandView, // Spielen: das Notenband
-  ende: summaryView,
+  "": libraryView, // Liederbuch
   griffe: chartView,
-  stimmgeraet: tunerView,
-  hoeren: echoView, // Echo: hören → nachspielen bzw. Namen tippen
   einstellungen: settingsView,
-  floete: fluteView, // #/floete bzw. #/floete/<Ton>: Flöte einstellen
-  mikrofon: micHelpView,
-  lieder: songListView,
   lied: songView, // #/lied/<Kennung>
   ton: toneView, // #/ton/<Ton>, aus der Grifftabelle mit ?von=griffe
   "lied-hinzufuegen": songAddView,
-  startpunkt: startpointView, // #/startpunkt bzw. #/startpunkt/neu (aus der Willkommensseite)
-  testboard: testboardView, // Erkennung prüfen (aus den Einstellungen)
 };
 
 function routeName(): string {
@@ -55,11 +35,10 @@ function render(ctx: Ctx) {
   cleanup?.();
   cleanup = undefined;
   const name = routeName();
-  const page = ROUTES[name] ?? homeView;
+  const page = ROUTES[name] ?? libraryView;
   // Allererster Start (noch nichts gewählt): Willkommensseite statt Startseite
-  const view = page === homeView && needsWelcome(ctx.data) ? welcomeView : page;
   window.scrollTo(0, 0);
-  cleanup = view(root, ctx);
+  cleanup = page(root, ctx);
   if (name === "" || !ROUTES[name]) applyWaitingUpdate();
 }
 
@@ -120,12 +99,6 @@ function start() {
       if (location.hash === hash || (hash === "#/" && routeName() === "")) render(ctx);
       else location.hash = hash;
     },
-    today: () => dayKey(),
-    session: null,
-    band: null,
-    lastResult: null,
-    micError: null,
-    micRetry: null,
     saveFailed: false,
   };
   applyTheme(ctx.data.settings.theme);
@@ -133,13 +106,10 @@ function start() {
   requestPersistence();
   installMenu(root);
   window.addEventListener("hashchange", () => render(ctx));
-  // Nach einem Neuladen gibt es keine laufende Sitzung mehr
-  if (["uebung", "notenband", "ende"].includes(routeName())) history.replaceState(null, "", location.pathname + location.search);
   render(ctx);
   setupServiceWorker();
   // Für automatische Tests
   (window as unknown as { __ft: Ctx }).__ft = ctx;
-  (window as unknown as { __mic: typeof mic }).__mic = mic;
 }
 
 /** Gespeicherte Daten lassen sich nicht lesen: nie still löschen, sondern Wege anbieten. */
@@ -150,14 +120,14 @@ function showLoadError(error: string, raw: string) {
 <main class="screen page">
   ${topbar("Daten nicht lesbar", "#", false)}
   <p class="banner">${error}</p>
-  <p class="help">Die gespeicherten Übungsdaten lassen sich nicht lesen. Es wurde nichts gelöscht. Du kannst eine Sicherung einlesen oder die beschädigten Daten zur Aufbewahrung herunterladen.</p>
+  <p class="help">Die gespeicherten Daten lassen sich nicht lesen. Es wurde nichts gelöscht. Du kannst eine Sicherung einlesen oder die beschädigten Daten zur Aufbewahrung herunterladen.</p>
   <div class="btnrow">
     <button class="big" data-act="import">Sicherung einlesen</button>
     <input type="file" accept=".json,application/json" hidden>
     <button class="big alt" data-act="download">Beschädigte Daten herunterladen</button>
     ${
       confirm
-        ? `<div class="confirm"><p>Neu beginnen? Die beschädigten Daten werden beiseitegelegt, der Fortschritt beginnt von vorn.</p><button class="big danger" data-act="fresh-yes">Ja, neu beginnen</button><button class="big alt" data-act="fresh-no">Abbrechen</button></div>`
+        ? `<div class="confirm"><p>Neu beginnen? Die beschädigten Daten werden beiseitegelegt, Favoriten und eigene Lieder beginnen von vorn.</p><button class="big danger" data-act="fresh-yes">Ja, neu beginnen</button><button class="big alt" data-act="fresh-no">Abbrechen</button></div>`
         : `<button class="big alt" data-act="fresh">Neu beginnen</button>`
     }
   </div>

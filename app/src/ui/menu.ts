@@ -2,22 +2,19 @@
 //
 // Knopf und Leiste liegen außerhalb von #app, damit sie das Neuzeichnen einer Seite überstehen. Der Knopf
 // steht auf allen Seiten an derselben Stelle; sichtbar ist er nur, wenn die Seite mit menuSlot() (common.ts)
-// Platz für ihn freihält – nicht in der Übung, auf dem Sitzungsende, der Willkommensseite usw. Das × der
+// Platz für ihn freihält – nicht auf der Fehlerseite. Das × der
 // offenen Leiste steht genau an seiner Stelle. Beim Öffnen
 // entsteht ein Verlaufseintrag mit derselben Adresse (kein hashchange, also kein Neuzeichnen), damit die
 // Zurück-Geste von Android das Menü schließt. Schließen auf anderem Weg nimmt diesen Eintrag wieder
 // zurück; wurde ein Eintrag gewählt, geht es erst danach zur neuen Seite – so bleibt der Verlauf sauber
 // und die bisherige Seite räumt wie gewohnt über ihre Aufräumfunktion auf.
 
-import { mic } from "../audio/mic";
 import { ICON_MENU, ICON_X } from "./common";
 
 const ENTRIES: { route: string; label: string }[] = [
-  { route: "", label: "Startseite" },
-  { route: "lieder", label: "Lieder" },
+  { route: "", label: "Liederbuch" },
+  { route: "lied-hinzufuegen", label: "Lied hinzufügen" },
   { route: "griffe", label: "Grifftabelle" },
-  { route: "stimmgeraet", label: "Stimmgerät" },
-  { route: "floete", label: "Flöte einstellen" },
   { route: "einstellungen", label: "Einstellungen" },
 ];
 
@@ -124,7 +121,7 @@ export function installMenu(app: HTMLElement): void {
       location.hash = h;
     }
   });
-  // Seitenwechsel auf anderem Weg (z. B. verweigertes Mikrofon → #/mikrofon): nur schließen; den dann
+  // Seitenwechsel auf anderem Weg (z. B. nach dem Hinzufügen eines Lieds): nur schließen; den dann
   // übrig gebliebenen Verlaufseintrag überspringt popstate beim Zurückgehen
   window.addEventListener("hashchange", () => {
     if (open) hide();
@@ -144,15 +141,6 @@ export function installMenu(app: HTMLElement): void {
     if (route === currentRoute()) {
       close();
       return;
-    }
-    // Stimmgerät: Mikrofon direkt aus dem Tippen heraus starten, sonst lässt der Browser es nicht zu;
-    // Fehler zeigt das Stimmgerät selbst an. Läuft es schon (Flöte einstellen, Mitspielen), übernimmt das
-    // Stimmgerät es – sonst würde die Aufräumfunktion der alten Seite es gleich wieder ausschalten.
-    if (route === "stimmgeraet") {
-      if (mic.running || mic.pending) {
-        mic.handOver();
-        window.addEventListener("hashchange", () => window.setTimeout(() => mic.endHandOver(), 0), { once: true });
-      } else mic.start().catch(() => {});
     }
     close(hashOf(route));
   });

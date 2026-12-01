@@ -1,7 +1,7 @@
 {
   "name": "Flötentrainer",
   "short_name": "Flötentrainer",
-  "description": "Noten lesen und spielen üben auf der Sopranblockflöte",
+  "description": "Liederbuch für die Sopranblockflöte: Noten lesen, vorspielen lassen, mitspielen",
   "lang": "de",
   "start_url": "/floetentrainer/",
   "scope": "/floetentrainer/",

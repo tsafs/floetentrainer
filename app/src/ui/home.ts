@@ -1,216 +1,275 @@
-// Startseite: Titel mit Menüknopf, Serie, Tonleiter (alle Töne nach Höhe, wischbar) mit Karte zum gewählten
-// Ton, Knöpfe Üben und Spielen. Die Karte führt zur Tonseite (#/ton/<Ton>); quer, ohne Karte, führt das Tippen
-// auf einen Ton direkt dorthin.
+// Startseite = Liederbuch (docs/app-liederbuch.md): oben Favoriten als Kacheln und die zuletzt gespielten
+// Lieder, darunter alle Lieder mit Suche, Filter-Chips (Rubrik, Stimmung, Tempo) und Sortierung (Name,
+// Komponist, Rubrik, Umfang, Schwierigkeit). Jede Zeile hat einen Stern für die Favoriten.
+//
+// Suche, Filter, Sortierung und Scrollstand bleiben erhalten, wenn sie ein Lied öffnet und zurückkommt
+// (im Speicher der Seite; Filter und Sortierung zusätzlich als Bequemlichkeit im localStorage des Geräts –
+// eigener Schlüssel, nicht in den Daten und nicht in der Sicherung).
 
-import { mic } from "../audio/mic";
-import { fluteSvg } from "../music/flute";
-import { maxLevel, stageIndexOfNote, stagesOf, unlockedNotes, type Track } from "../music/levels";
-import { nameHtml, nameText } from "../music/names";
-import { ALL_NOTES, note } from "../music/notes";
-import { GRIP_TIPS } from "../srs/hints";
-import { dueCount } from "../srs/leitner";
-import { level, notePoints, POINTS_MAX, POINTS_UNLOCK, streak, weekDots } from "../srs/progress";
-import { hasWork, Session } from "../srs/session";
-import { BandSession } from "../srs/band";
-import { menuSlot, plural, type Ctx, type View } from "./common";
-import { ladderHtml, ladderName, wireLadder, type LadderColumn, type LadderGeom } from "./ladder";
-import { hasNote, noteState, playWaitsForReading, pointsRow, waitingText } from "./note-info";
+import { midiNameHtml } from "../music/names";
+import {
+  arrange,
+  catalog,
+  DIFF_LABEL,
+  emptyFilter,
+  GENRE_LABEL,
+  matches,
+  MOOD_LABEL,
+  SORT_LABEL,
+  TEMPO_CLASSES,
+  type CatalogEntry,
+  type ListFilter,
+  type SortKey,
+  type TempoClass,
+} from "../songs/catalog";
+import { GENRES, MOODS, toggleFav, type Genre, type Mood } from "../store/data";
+import { esc, menuSlot, type View } from "./common";
+import { takeListNote } from "./own-songs";
 
-const GEOM: LadderGeom = { space: 10, base: 102, col: 40, padLeft: 72, height: 166, clefTop: 30, clefHeight: 136 };
+/** Schlüssel für Filter und Sortierung (Bequemlichkeit je Gerät) */
+export const LIST_VIEW_KEY = "floetentrainer-liederbuch";
 
-/** Zuletzt gewählter Ton, damit die Leiter nach der Tonseite dort steht, wo sie war */
-let lastPick: string | null = null;
+const SORTS: SortKey[] = ["name", "composer", "genre", "range", "difficulty"];
 
-function bar(x: number, by: number, p: number, cls: string): string {
-  const w = 24;
+interface ListState {
+  filter: ListFilter;
+  sort: SortKey;
+  filtersOpen: boolean;
+}
+
+/** Zustand der Liste während der Sitzung (Suche bleibt nur hier, nicht im localStorage) */
+let state: ListState | null = null;
+/** Scrollstand beim Verlassen der Seite */
+let savedScroll = 0;
+
+function loadState(): ListState {
+  const s: ListState = { filter: emptyFilter(), sort: "name", filtersOpen: false };
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(LIST_VIEW_KEY) ?? "{}");
+    if (typeof v === "object" && v !== null) {
+      const o = v as Record<string, unknown>;
+      if (typeof o.sort === "string" && (SORTS as string[]).includes(o.sort)) s.sort = o.sort as SortKey;
+      const arr = <T extends string>(x: unknown, all: readonly T[]): T[] => (Array.isArray(x) ? all.filter((a) => x.includes(a)) : []);
+      s.filter.genres = arr(o.genres, GENRES);
+      s.filter.moods = arr(o.moods, MOODS);
+      s.filter.tempos = arr(o.tempos, TEMPO_CLASSES);
+      s.filter.favs = o.favs === true;
+    }
+  } catch {
+    /* ohne Speicher: Standard */
+  }
+  return s;
+}
+
+function saveState(s: ListState): void {
+  try {
+    const f = s.filter;
+    localStorage.setItem(LIST_VIEW_KEY, JSON.stringify({ sort: s.sort, genres: f.genres, moods: f.moods, tempos: f.tempos, favs: f.favs }));
+  } catch {
+    /* nicht schlimm */
+  }
+}
+
+const ICON_STAR = `<svg class="star" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 2.6l2.55 5.36 5.86.74-4.3 4.05 1.1 5.8L11 15.73l-5.2 2.82 1.1-5.8-4.3-4.05 5.86-.74z" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
+const ICON_SEARCH = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="7.6" cy="7.6" r="5" fill="none" stroke-width="1.5"/><path d="M11.4 11.4l4.4 4.4" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const ICON_FILTER = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 4.5h13M5 9h8M7.5 13.5h3" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const ICON_PLUS = `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v13M3.5 10h13" fill="none" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+
+/** Schwierigkeit als 1–3 Punkte */
+export function diffDots(d: 1 | 2 | 3 | null): string {
+  if (!d) return "";
+  return `<span class="dots" role="img" aria-label="Schwierigkeit: ${DIFF_LABEL[d]}" title="${DIFF_LABEL[d]}">${[1, 2, 3].map((k) => `<i${k <= d ? ' class="on"' : ""}></i>`).join("")}</span>`;
+}
+
+/** „d¹–e²“ */
+export function rangeHtml(e: Pick<CatalogEntry, "low" | "high">): string {
+  if (!e.low || !e.high) return "";
+  return `<span class="rng">${midiNameHtml(e.low.midi)}–${midiNameHtml(e.high.midi)}</span>`;
+}
+
+function starBtn(e: CatalogEntry): string {
+  return `<button class="favbtn" data-fav="${esc(e.id)}" aria-pressed="${e.fav}" aria-label="${e.fav ? "Aus den Favoriten nehmen" : "Zu den Favoriten"}: ${esc(e.title)}">${ICON_STAR}</button>`;
+}
+
+function rowHtml(e: CatalogEntry): string {
+  const sub = [e.composer ? `<span class="cmp">${esc(e.composer)}</span>` : "", rangeHtml(e), diffDots(e.difficulty)].filter(Boolean).join("");
   return (
-    `<rect class="bt" x="${x - w / 2}" y="${by}" width="${w}" height="3" rx="1.5"/>` +
-    (p > 0 ? `<rect class="${cls}" x="${x - w / 2}" y="${by}" width="${(w * p) / POINTS_MAX}" height="3" rx="1.5"/>` : "") +
-    `<rect class="bk" x="${x - w / 2 + (w * POINTS_UNLOCK) / POINTS_MAX - 0.5}" y="${by - 1.5}" width="1" height="6"/>`
+    `<li class="songrow${e.song ? "" : " broken"}" data-song="${esc(e.id)}">` +
+    `<a href="#/lied/${encodeURIComponent(e.id)}"><span class="st">${esc(e.title)}${e.own ? `<span class="own">eigen</span>` : ""}</span>` +
+    (e.song ? `<span class="sm">${sub}</span>` : `<span class="sm warn" data-testid="unreadable">Lässt sich zurzeit nicht lesen</span>`) +
+    `</a>${starBtn(e)}</li>`
   );
 }
 
-function columns(ctx: Ctx): LadderColumn[] {
-  const d = ctx.data;
-  const b = GEOM.base;
-  return ALL_NOTES.map((n) => {
-    const state = noteState(d, n.id);
-    const learned = state === "learned" || state === "weak";
-    const below = (x: number) =>
-      ladderName(n.id, x, b + 32, 16) +
-      (learned
-        ? bar(x, b + 42, notePoints(d, "lesen", n.id), "bl") +
-          (hasNote(d, "spielen", n.id) ? bar(x, b + 51, notePoints(d, "spielen", n.id), "bp") : "")
-        : `<text class="st" x="${x}" y="${b + 52}" text-anchor="middle" font-size="10">${state === "next" ? "neu" : "St. " + stageIndexOfNote(n.id)}</text>`);
-    const label = learned ? `Lesen ${notePoints(d, "lesen", n.id)} von ${POINTS_MAX}` : state === "next" ? "nächste Stufe" : `Stufe ${stageIndexOfNote(n.id)}`;
-    return { id: n.id, state, below, label };
-  });
-}
-
-function cardHtml(ctx: Ctx, id: string): string {
-  const d = ctx.data;
-  const n = note(id);
-  const st = noteState(d, id);
-  const fing = n.partner ? note(n.partner).fingering : n.fingering;
-  const grip = `<span class="grip${st === "next" || st === "wait" ? " later" : ""}">${fluteSvg(fing, `Griffbild ${nameText(id)}`)}</span>`;
-  const chev = `<span class="chev" aria-hidden="true">›</span>`;
-  if (st === "next" || st === "wait") {
-    return (
-      `${grip}<span class="top"><strong>${nameHtml(id)}</strong><span class="soft">${st === "next" ? "nächste Stufe" : "kommt noch"}</span></span>${chev}` +
-      `<span class="msg">${waitingText(d, id)}</span>`
-    );
-  }
-  const tip = GRIP_TIPS[n.partner ?? id];
+function tileHtml(e: CatalogEntry): string {
   return (
-    `${grip}<span class="top"><strong>${nameHtml(id)}</strong><span class="soft">seit Stufe ${stageIndexOfNote(id)}</span></span>${chev}` +
-    `<span class="pts">${pointsRow(d, "lesen", id)}${pointsRow(d, "spielen", id)}</span>` +
-    (tip ? `<span class="tip">${tip}</span>` : "")
+    `<li class="tile" data-song="${esc(e.id)}"><a href="#/lied/${encodeURIComponent(e.id)}">` +
+    `<span class="tt">${esc(e.title)}</span>` +
+    `<span class="tm">${e.composer ? esc(e.composer) : "&nbsp;"}</span>` +
+    `</a></li>`
   );
 }
 
-/** Ton, der beim Öffnen gewählt ist: der zuletzt gewählte, sonst der erste der nächsten Stufe, sonst der neueste */
-function initialPick(ctx: Ctx): string {
-  if (lastPick && ALL_NOTES.some((n) => n.id === lastPick)) return lastPick;
-  const lv = level(ctx.data, "lesen");
-  const next = stagesOf("lesen")[lv];
-  if (next) return next.notes[0];
-  const all = unlockedNotes("lesen", lv);
-  return all[all.length - 1];
+function chip(group: string, value: string, label: string, on: boolean): string {
+  return `<button class="chip" data-chip="${group}" data-v="${value}" aria-pressed="${on}">${esc(label)}</button>`;
 }
 
-function buttonText(ctx: Ctx, track: Track): { label: string; sub: string } {
-  const today = ctx.today();
-  const due = dueCount(ctx.data, track, today);
-  const work = hasWork(ctx.data, track, today);
-  const verb = track === "lesen" ? "Üben" : "Spielen";
-  if (!work) {
-    // Nichts fällig, nichts neu: Weiterüben zählt trotzdem für Trefferquote und Sicherheit und damit für die nächste Stufe.
-    const lv = level(ctx.data, track);
-    // Auch Spielen an der Lesen-Grenze zählt: Steigt Lesen, schaltet Spielen sofort mit frei.
-    // Steht Spielen an der Lesen-Grenze, geht es dort erst weiter, wenn Lesen steigt – das sagt der Knopf.
-    const sub =
-      lv >= maxLevel(track)
-        ? "Fälliges erledigt · alle Stufen erreicht"
-        : track === "spielen" && playWaitsForReading(ctx.data)
-          ? `Fälliges erledigt · für Stufe ${lv + 1} erst beim Lesen weiterkommen`
-          : `Fälliges erledigt · zählt für Stufe ${lv + 1}`;
-    return { label: `Weiter ${verb.toLowerCase()}`, sub };
-  }
-  const mins = track === "lesen" ? ctx.data.settings.sessionMinutes : ctx.data.settings.bandMinutes;
-  if (due > 0) return { label: verb, sub: `${plural(due, "Karte", "Karten")} fällig · etwa ${mins} Minuten` };
-  return { label: verb, sub: track === "lesen" ? "Neue Töne warten" : "Neue Töne · mit Flöte und Mikrofon" };
-}
+export const libraryView: View = (root, ctx) => {
+  state ??= loadState();
+  const st = state;
+  const all = catalog(ctx.data);
+  const byId = new Map(all.map((e) => [e.id, e]));
+  const note = takeListNote();
 
-export function startSession(ctx: Ctx, track: Track): void {
-  const s = ctx.data.settings;
-  if (track === "spielen") {
-    // Spielen ist das Notenband (docs/app-notenband.md)
-    ctx.band = new BandSession(ctx.data, {
-      today: ctx.today(),
-      rng: Math.random,
-      now: () => Date.now(),
-      limitMs: s.bandMinutes * 60_000,
-      limitNotes: s.bandNotes,
-    });
-    ctx.band.onChange = () => ctx.save();
-    ctx.save();
-    ctx.go("#/notenband");
-    return;
-  }
-  ctx.session = new Session(ctx.data, {
-    track,
-    today: ctx.today(),
-    rng: Math.random,
-    now: () => Date.now(),
-    limitCards: s.sessionCards,
-    limitMs: s.sessionMinutes * 60_000,
-  });
-  ctx.session.onChange = () => ctx.save();
-  ctx.save();
-  ctx.go("#/uebung");
-}
+  const favs = all.filter((e) => e.fav).sort((a, b) => a.title.localeCompare(b.title, "de"));
+  const recent = ctx.data.recent
+    .map((id) => byId.get(id))
+    .filter((e): e is CatalogEntry => !!e)
+    .slice(0, 3);
 
-/** Spielen: Mikrofon direkt aus dem Tippen heraus starten, dann die Sitzung. */
-export function startPlaying(ctx: Ctx): void {
-  const go = () => startSession(ctx, "spielen");
-  mic
-    .start()
-    .then(go)
-    .catch((e) => {
-      ctx.micError = String(e);
-      ctx.micRetry = () => mic.start().then(go);
-      ctx.go("#/mikrofon");
-    });
-}
-
-export const homeView: View = (root, ctx) => {
-  const d = ctx.data;
-  const today = ctx.today();
-  const st = streak(d.days, today);
-  const dots = weekDots(d.days, today)
-    .map((w) => `<span class="${[w.on ? "on" : "", w.today ? "now" : ""].join(" ").trim()}">${w.label}</span>`)
-    .join("");
-  const lv = level(d, "lesen");
-  const count = unlockedNotes("lesen", lv).length;
-  const cols = columns(ctx);
-  const learnedIdx = cols.map((c, i) => (c.state === "learned" || c.state === "weak" ? i : -1)).filter((i) => i >= 0);
-  const head = `<div class="ladhead"><b data-testid="level">Stufe ${lv}</b><span class="soft">${count} von ${ALL_NOTES.length} Tönen</span></div>`;
-  const ladder = ladderHtml(GEOM, cols, {
-    testid: "ladder",
-    label: "Deine Töne, nach Tonhöhe",
-    band: learnedIdx.length ? [learnedIdx[0], learnedIdx[learnedIdx.length - 1]] : undefined,
-    head,
-  });
-  const lese = buttonText(ctx, "lesen");
-  const spiel = buttonText(ctx, "spielen");
   root.innerHTML = `
-<main class="screen fit home">
-  <header class="homehead"><h1>Flötentrainer</h1>${menuSlot()}</header>
+<main class="screen page library">
+  <header class="libhead"><h1>Liederbuch</h1>${menuSlot()}</header>
   ${ctx.saveFailed ? `<p class="banner">Speichern ist gerade nicht möglich. Bitte in den Einstellungen eine Sicherung herunterladen.</p>` : ""}
-  <section class="today">
-    <div class="stat"><span class="num" data-testid="streak">${st}</span><span class="lbl">${st === 1 ? "Tag in Folge" : "Tage in Folge"}</span></div>
-    <div class="week" aria-label="Übungstage dieser Woche">${dots}</div>
+  ${note ? `<p class="msg ok" data-testid="msg" role="status">${esc(note)}</p>` : ""}
+  <section class="favs" data-testid="favs" aria-labelledby="h-favs">
+    <h2 id="h-favs">Favoriten</h2>
+    ${
+      favs.length
+        ? `<ul class="tiles">${favs.map(tileHtml).join("")}</ul>`
+        : `<p class="help">Tippe bei einem Lied auf den Stern, dann steht es hier zum schnellen Öffnen.</p>`
+    }
   </section>
-  <section class="scale" aria-label="Fortschritt">${ladder}<a class="notecard" data-testid="notecard"></a></section>
-  <div class="spacer"></div>
-  <section class="actions">
-    <button class="main" data-act="ueben">${lese.label}<small>${lese.sub}</small></button>
-    <button class="alt" data-act="spielen">${spiel.label}<small>${spiel.sub}</small></button>
-    <a class="textbtn hearlink" href="#/hoeren" data-testid="to-echo">Hören: vorgespielte Töne erkennen</a>
+  ${
+    recent.length
+      ? `<section class="recent" data-testid="recent" aria-labelledby="h-recent"><h2 id="h-recent">Zuletzt gespielt</h2><ul class="songs">${recent.map(rowHtml).join("")}</ul></section>`
+      : ""
+  }
+  <section class="all" aria-labelledby="h-all">
+    <h2 id="h-all">Alle Lieder <span class="cnt" data-testid="count"></span></h2>
+    <div class="tools">
+      <label class="search">${ICON_SEARCH}<input type="search" placeholder="Titel oder Komponist" aria-label="Lieder suchen" data-testid="search" value="${esc(st.filter.query)}" autocomplete="off" spellcheck="false"></label>
+      <button class="toolbtn" data-act="filters" aria-expanded="${st.filtersOpen}" aria-controls="filters">${ICON_FILTER}<span>Filter</span><b class="fcount" data-testid="filter-count"></b></button>
+    </div>
+    <div class="filters" id="filters"${st.filtersOpen ? "" : " hidden"}>
+      <div class="chips" role="group" aria-label="Favoriten">${chip("favs", "1", "nur Favoriten", st.filter.favs)}</div>
+      <p class="flab">Rubrik</p>
+      <div class="chips" role="group" aria-label="Rubrik">${GENRES.map((g) => chip("genres", g, GENRE_LABEL[g], st.filter.genres.includes(g))).join("")}</div>
+      <p class="flab">Stimmung</p>
+      <div class="chips" role="group" aria-label="Stimmung">${MOODS.map((m) => chip("moods", m, MOOD_LABEL[m], st.filter.moods.includes(m))).join("")}</div>
+      <p class="flab">Tempo</p>
+      <div class="chips" role="group" aria-label="Tempo">${TEMPO_CLASSES.map((t) => chip("tempos", t, t, st.filter.tempos.includes(t))).join("")}</div>
+      <button class="textbtn" data-act="reset-filters">Filter zurücksetzen</button>
+    </div>
+    <label class="sortrow"><span>Sortieren nach</span><select data-testid="sort">${SORTS.map((k) => `<option value="${k}"${k === st.sort ? " selected" : ""}>${SORT_LABEL[k]}</option>`).join("")}</select></label>
+    <div class="listbox" data-testid="songlist"></div>
+    <a class="addrow" href="#/lied-hinzufuegen" data-testid="add-song">${ICON_PLUS}<span>Lied hinzufügen</span></a>
+    <p class="help addhelp">Aus einer ABC- oder MusicXML-Datei. Noten auf Papier kannst du mit einer Notenerkennungs-App (z. B. Andromr) fotografieren und als MusicXML hierher übernehmen.</p>
   </section>
 </main>`;
-  const main = root.querySelector("main")!;
-  main.querySelector('[data-act="ueben"]')!.addEventListener("click", () => startSession(ctx, "lesen"));
-  main.querySelector('[data-act="spielen"]')!.addEventListener("click", () => startPlaying(ctx));
 
-  const card = main.querySelector<HTMLAnchorElement>(".notecard")!;
-  const show = (id: string) => {
-    lastPick = id;
-    card.href = `#/ton/${id}`;
-    card.setAttribute("aria-label", `Mehr zu ${nameText(id)}`);
-    card.innerHTML = cardHtml(ctx, id);
+  const main = root.querySelector("main") as HTMLElement;
+  const listBox = main.querySelector(".listbox") as HTMLElement;
+  const cnt = main.querySelector(".cnt") as HTMLElement;
+  const fcount = main.querySelector(".fcount") as HTMLElement;
+  const filtersEl = main.querySelector(".filters") as HTMLElement;
+  const filterBtn = main.querySelector('[data-act="filters"]') as HTMLButtonElement;
+
+  const drawList = () => {
+    const shown = all.filter((e) => matches(e, st.filter));
+    const groups = arrange(shown, st.sort);
+    cnt.textContent = shown.length === all.length ? String(all.length) : `${shown.length} von ${all.length}`;
+    const f = st.filter;
+    const active = f.genres.length + f.moods.length + f.tempos.length + (f.favs ? 1 : 0);
+    fcount.textContent = active ? String(active) : "";
+    filterBtn.classList.toggle("active", active > 0);
+    listBox.classList.toggle("by-composer", st.sort === "composer");
+    listBox.innerHTML = shown.length
+      ? groups.map((g) => (g.label ? `<h3 class="grouph">${esc(g.label)} <span class="soft">${g.entries.length}</span></h3>` : "") + `<ul class="songs">${g.entries.map(rowHtml).join("")}</ul>`).join("")
+      : `<p class="help empty" data-testid="no-songs">Kein Lied passt${f.query.trim() ? ` zu „${esc(f.query.trim())}“` : ""}. ${active ? "Vielleicht einen Filter abwählen?" : ""}</p>`;
   };
-  const lad = wireLadder(main.querySelector<HTMLElement>(".ladder")!, GEOM, (id, again, how) => {
-    show(id);
-    // Zweites Tippen oder keine Karte zu sehen (quer, sehr klein): gleich zur Tonseite – nie per Pfeiltaste
-    if (how === "activate" && (again || card.offsetParent === null)) ctx.go(`#/ton/${id}`);
+  drawList();
+
+  // Suche: sofort filtern, ohne die Seite neu zu zeichnen (Tastatur bleibt offen)
+  const search = main.querySelector<HTMLInputElement>('input[type="search"]')!;
+  search.addEventListener("input", () => {
+    st.filter.query = search.value;
+    drawList();
   });
-  const first = initialPick(ctx);
-  show(first);
-  lad.select(first, "center");
+  search.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") search.blur();
+  });
 
-  // Passt alles ohne Scrollen? Sonst erst den Griff-Tipp, dann die Karte weglassen.
-  const fit = () => {
-    main.classList.remove("dense", "denser");
-    const over = () => main.scrollHeight > main.clientHeight + 1;
-    if (over()) main.classList.add("dense");
-    if (over()) main.classList.add("denser");
-  };
-  fit();
-  document.fonts?.ready.then(fit);
-  window.addEventListener("resize", fit);
+  main.querySelector<HTMLSelectElement>("select")!.addEventListener("change", (e) => {
+    st.sort = (e.target as HTMLSelectElement).value as SortKey;
+    saveState(st);
+    drawList();
+  });
+
+  filterBtn.addEventListener("click", () => {
+    st.filtersOpen = !st.filtersOpen;
+    filtersEl.hidden = !st.filtersOpen;
+    filterBtn.setAttribute("aria-expanded", String(st.filtersOpen));
+  });
+
+  main.addEventListener("click", (e) => {
+    const t = e.target as Element;
+    const chipEl = t.closest?.("button.chip") as HTMLButtonElement | null;
+    if (chipEl) {
+      const g = chipEl.dataset.chip!;
+      const v = chipEl.dataset.v!;
+      const f = st.filter;
+      if (g === "favs") f.favs = !f.favs;
+      else {
+        const list = (g === "genres" ? f.genres : g === "moods" ? f.moods : f.tempos) as string[];
+        const i = list.indexOf(v);
+        if (i >= 0) list.splice(i, 1);
+        else list.push(v);
+        // feste Reihenfolge
+        if (g === "genres") f.genres = GENRES.filter((x) => (list as Genre[]).includes(x));
+        if (g === "moods") f.moods = MOODS.filter((x) => (list as Mood[]).includes(x));
+        if (g === "tempos") f.tempos = TEMPO_CLASSES.filter((x) => (list as TempoClass[]).includes(x));
+      }
+      chipEl.setAttribute("aria-pressed", String(chipEl.getAttribute("aria-pressed") !== "true"));
+      saveState(st);
+      drawList();
+      return;
+    }
+    if (t.closest?.('[data-act="reset-filters"]')) {
+      st.filter = { ...emptyFilter(), query: st.filter.query };
+      saveState(st);
+      main.querySelectorAll<HTMLButtonElement>("button.chip").forEach((b) => b.setAttribute("aria-pressed", "false"));
+      drawList();
+      return;
+    }
+    const fav = t.closest?.("button.favbtn") as HTMLButtonElement | null;
+    if (fav) {
+      const id = fav.dataset.fav!;
+      toggleFav(ctx.data, id);
+      ctx.save();
+      // ganze Seite neu (Favoriten-Kacheln oben ändern sich), Scrollstand halten
+      const y = window.scrollY;
+      libraryView(root, ctx);
+      window.scrollTo(0, y);
+      return;
+    }
+  });
+
+  // Zurück von einem Lied: an derselben Stelle weiter
+  if (savedScroll > 0) {
+    const y = savedScroll;
+    requestAnimationFrame(() => window.scrollTo(0, y));
+    window.scrollTo(0, y);
+  }
+
   return () => {
-    window.removeEventListener("resize", fit);
-    lad.destroy();
+    savedScroll = window.scrollY;
   };
 };
+
+/** Für Tests: gemerkten Zustand vergessen */
+export function resetLibraryState(): void {
+  state = null;
+  savedScroll = 0;
+}
+
