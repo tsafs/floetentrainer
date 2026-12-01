@@ -69,8 +69,8 @@ describe("Liederbuch", () => {
     }
     expect(titles(xmasHappy)).toContain("Jingle Bells");
     expect(titles(xmasHappy)).not.toContain("Stille Nacht, heilige Nacht");
-    const either = all.filter((e) => matches(e, { ...emptyFilter(), genres: ["weihnachten", "uebung"] }));
-    expect(either.length).toBe(all.filter((e) => e.genres.includes("weihnachten") || e.genres.includes("uebung")).length);
+    const either = all.filter((e) => matches(e, { ...emptyFilter(), genres: ["weihnachten", "tanz"] }));
+    expect(either.length).toBe(all.filter((e) => e.genres.includes("weihnachten") || e.genres.includes("tanz")).length);
     const fast = all.filter((e) => matches(e, { ...emptyFilter(), tempos: ["schnell"] }));
     for (const e of fast) expect(e.tempo).toBe("schnell");
   });
@@ -98,7 +98,8 @@ describe("Liederbuch", () => {
     const t = titles(g.entries);
     expect(t[0]).toBe("ABC, die Katze lief im Schnee");
     expect(t.indexOf("Alle Jahre wieder")).toBeLessThan(t.indexOf("Alle meine Entchen"));
-    expect(t[t.length - 1]).toBe("Übung 5");
+    expect(t[t.length - 1]).toBe("Tourdion");
+    expect(t.some((x) => x.startsWith("Übung"))).toBe(false);
   });
 
   it("Sortierung nach Umfang: kleiner Umfang zuerst", () => {
@@ -112,7 +113,7 @@ describe("Liederbuch", () => {
     const labels = groups.map((g) => g.label);
     expect(labels.indexOf("Thoinot Arbeau")).toBeLessThan(labels.indexOf("Jacob van Eyck"));
     expect(labels.indexOf("Volksweise")).toBeGreaterThan(labels.indexOf("Tielman Susato"));
-    expect(labels[labels.length - 1]).toBe("Ohne Angabe"); // die Übungen
+    expect(labels[labels.length - 1]).toBe("Volksweise"); // Volksweisen nach den Komponisten
     expect(groups.find((g) => g.label === "Thoinot Arbeau")!.entries.length).toBe(2);
     expect(composerKey("Jacob van Eyck")).toBe("eyck jacob van");
   });

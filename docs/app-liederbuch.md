@@ -9,6 +9,8 @@ mit Mikrofon. Ziel: Lieder digital sammeln, ansehen, vorspielen lassen und dazu 
 - Mikrofon ganz: Mitspielen, Stimmgerät, Flöte einstellen (Flötenprofile, Stimmton), Testboard, Diagnose,
   Verzögerung abgleichen. Die Abhängigkeit `pitchy` fällt weg.
 - Kapitel aus dem Heft als Gliederung der Liste (ersetzt durch Rubriken).
+- Die kurzen „Ersten Übungen“ des Hefts (Übung 1–5): keine Lieder, stehen nicht im Liederbuch
+  (`app/scripts/heft-songs.py` liest EXERCISES nicht mehr; im Heft bleiben sie).
 - Noten einscannen in der App: **nicht** selbst gebaut. Fotos erkennt eine externe App (z. B. Andromr, frei,
   Android), die MusicXML ausgibt; die App liest MusicXML und ABC. Keine Bilder-Ansicht.
   MusicXML wird intern nach ABC übersetzt und vom ABC-Leser gelesen (eine Regel für beide Formate);

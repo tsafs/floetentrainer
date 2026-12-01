@@ -60,11 +60,6 @@ const V = "Volksweise";
 
 /** Merkmale der Lieder aus dem Heft, nach Liedkennung */
 export const HEFT_META: Record<string, HeftMeta> = {
-  "uebung-1": { composer: "", genres: ["uebung"], moods: ["ruhig"] },
-  "uebung-2": { composer: "", genres: ["uebung"], moods: ["ruhig"] },
-  "uebung-3": { composer: "", genres: ["uebung"], moods: ["ruhig"] },
-  "uebung-4": { composer: "", genres: ["uebung"], moods: ["ruhig"] },
-  "uebung-5": { composer: "", genres: ["uebung"], moods: ["ruhig"] },
   "kuckuck-kuckuck-rufts-aus-dem-wald": { composer: V, genres: ["kinder", "jahreszeiten", "volkslied"], moods: ["froehlich"] },
   "haenschen-klein": { composer: V, genres: ["kinder", "volkslied"], moods: ["froehlich"] },
   "alle-meine-entchen": { composer: V, genres: ["kinder"], moods: ["froehlich"] },

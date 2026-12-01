@@ -12,9 +12,9 @@ test("leeres Liederbuch: Hinweis bei den Favoriten, alle Heft-Lieder alphabetisc
   await expect(page.getByTestId("favs")).toContainText("Tippe bei einem Lied auf den Stern");
   await expect(page.getByTestId("recent")).toHaveCount(0);
   const t = await rowTitles(page);
-  expect(t.length).toBe(38);
+  expect(t.length).toBe(33);
   expect(t[0]).toBe("ABC, die Katze lief im Schnee");
-  await expect(page.getByTestId("count")).toHaveText("38");
+  await expect(page.getByTestId("count")).toHaveText("33");
   // jede Zeile zeigt Komponist und Tonumfang
   const jb = list(page).locator('li[data-song="jingle-bells"]');
   await expect(jb).toContainText("James Lord Pierpont");
@@ -44,7 +44,7 @@ test("Suche filtert sofort nach Titel und Komponist; nichts gefunden ergibt eine
   await page.goto("./");
   await page.getByTestId("search").fill("eyck");
   expect(await rowTitles(page)).toEqual(["Doen Daphne d’over schoone Maeght", "Engels Nachtegaeltje", "Malle Symen", "Onder de Linde groene"]);
-  await expect(page.getByTestId("count")).toHaveText("4 von 38");
+  await expect(page.getByTestId("count")).toHaveText("4 von 33");
   await page.getByTestId("search").fill("noel");
   expect(await rowTitles(page)).toEqual(["Noël nouvelet"]);
   await page.getByTestId("search").fill("xyzzy");
@@ -73,7 +73,7 @@ test("Filter: Rubrik und Stimmung kombiniert; Anzahl am Knopf; bleiben nach Neul
   await page.getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("button", { name: "Filter zurücksetzen" }).click();
   await expect(page.getByTestId("filter-count")).toHaveText("");
-  expect((await rowTitles(page)).length).toBe(38);
+  expect((await rowTitles(page)).length).toBe(33);
 });
 
 test("Sortieren: eigenes Feld neben Suche und Filter; Komponist und Rubrik gruppieren; die Wahl bleibt", async ({ page }) => {
