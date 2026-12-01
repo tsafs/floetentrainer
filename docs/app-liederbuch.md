@@ -29,7 +29,8 @@ mit Mikrofon. Ziel: Lieder digital sammeln, ansehen, vorspielen lassen und dazu 
     Volkslieder, Wanderlieder, Märsche, Seemannslieder, Liebeslieder, Kirchenlieder & Choräle, Kanons, Tänze,
     Alte Musik, Klassik, Folk, Jazz/Swing/Spirituals, Pop & Filmmusik, Übungen, Sonstiges (ein Lied kann in
     mehreren stehen; neue Rubriken kommen ohne Versionssprung dazu, unbekannte fallen beim Laden weg)
-  - Stimmung: fröhlich, ruhig, feierlich, wehmütig
+  - Stimmung: fröhlich, schwungvoll, verspielt, kraftvoll, ruhig, verträumt, besinnlich, feierlich,
+    romantisch, wehmütig, traurig, geheimnisvoll, sonstiges
   - Tempo: langsam, mittel, schnell (aus dem Grundtempo)
 - Suche, Filter und Sortieren stehen in einer Zeile; Filter und Sortieren öffnen je ein Feld darunter
   (immer nur eins offen, Sortieren schließt nach der Wahl).
@@ -81,18 +82,22 @@ mit Mikrofon. Ziel: Lieder digital sammeln, ansehen, vorspielen lassen und dazu 
   vom Grundtempo der Datei abweichend). Das so verschobene Lied ist das „Original“ der Liedseite.
 - „Lied bearbeiten“ auf der Liedseite eigener Lieder: Titel, Komponist, Rubriken, Stimmungen, Grundtempo und
   Notentext (ABC; MusicXML wird dafür umgewandelt und danach als ABC gespeichert) mit Vorschau beim Tippen;
-  Fehler im Text sperren „Übernehmen“. Kein Liedtext-Nachtragen, keine zusammengeführten Fassungen.
+  Fehler im Text sperren „Übernehmen“. Während des Bearbeitens treten Notenbild und Bedienleiste der Seite
+  zurück (sonst stünden die Noten doppelt da). Kein Liedtext-Nachtragen, keine zusammengeführten Fassungen.
 
 ## Töne lernen (Menüpunkt)
 - `#/lernen`, im Menü nach „Lied hinzufügen“. Nur Noten lernen: kein Mikrofon, kein Vorspielen, keine Stufen.
 - Zuerst die Töne wählen, die sie schon kann („Ich kann noch keinen“, „Alle ohne Vorzeichen“, einzeln
   antippen). Geübt werden die übrigen (kann sie alle: alle).
-- Karten: Note → Name, Note → Griff, Griff → Name, Name → Note; je vier Möglichkeiten aus benachbarten Tönen
-  bzw. ähnlichen Griffen. Richtig: grün, weiter nach kurzer Pause. Falsch: rot, die richtige grün, dazu das
-  Griffbild, „Weiter“.
-- 20 Karten je Durchgang, dann Auswertung (richtig, neu gelernt, noch üben). Fünfmal hintereinander richtig →
-  der Ton kommt zu „kann ich“. Daten `learn: { known, streak }` (optional, ohne Versionssprung).
-  Logik `app/src/music/learn.ts`, Seite `app/src/ui/learn.ts`.
+- **Oberfläche wie die frühere Übung** (Git-Stand 44330f2: `src/ui/practice.ts`, Sitzungsende in
+  `src/ui/pages.ts`, CSS-Regeln `.prac`, `.barrow`, `.stage`, `.btns`, `.panel`, `.summary` … von dort):
+  × mit Fortschrittsbalken und Zähler, neue Töne werden erst vorgestellt („Neuer Ton“, Griffbild, Lage, Tipp,
+  „Verstanden“), dann Karten Note → Name, Note → Griff, Griff → Note mit „Weiß nicht“; richtig: Häkchen,
+  weiter nach 1,8 s oder Tippen; falsch: „Nicht ganz“ mit Lösung, „Weiter“. Falsche Antworten nach der
+  früheren Verwechselbarkeit (Nachbarnoten, gleiche Stelle, ähnlicher Griff).
+- 20 Karten je Durchgang, dann Auswertung wie früher („Wunderbar“/„Geschafft“, richtig, schwierig waren, neu
+  gelernt). Fünfmal hintereinander richtig → der Ton kommt zu „kann ich“. Daten `learn: { known, streak }`
+  (optional, ohne Versionssprung). Logik `app/src/music/learn.ts`, Seite `app/src/ui/learn.ts`.
 
 ## Datenformat Version 3
 Umwandlung aus Version 2: Lernstand, Flöten und Mitspiel-Einstellungen entfallen; Tempo je Lied und eigene

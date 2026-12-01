@@ -435,6 +435,8 @@ export function mountOwnBox(el: HTMLElement, ctx: Ctx, entry: OwnEntry, onDelete
   const title = entry.song?.title ?? (o.title || "Ohne Titel");
   const beat = entry.song ? baseTempo(entry.song).beat : 1;
   const draw = () => {
+    // Beim Bearbeiten nur die Vorschau zeigen: Notenbild, Bedienleiste usw. der Seite treten zurück
+    el.closest("main")?.classList.toggle("editing", !!editing);
     const t = entry.tune;
     const lines: string[] = [];
     const when = o.added ? ` am ${formatDay(o.added)}` : "";

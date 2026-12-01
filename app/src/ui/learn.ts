@@ -1,27 +1,40 @@
-// Töne lernen (#/lernen, Menüpunkt): erst wählen, welche Töne sie schon kann, dann Karten zu den übrigen –
-// Note → Name, Note → Griff, Griff → Name, Name → Note. Ohne Mikrofon, ohne Vorspielen, ohne Stufen.
-// Nach SESSION_CARDS Karten kommt eine kurze Auswertung. Ein Ton, der LEARNED_STREAK-mal hintereinander
-// richtig war, kommt zu den Tönen, die sie kann (docs/app-liederbuch.md).
+// Töne lernen (#/lernen, Menüpunkt): erst wählen, welche Töne sie schon kann, dann üben – Oberfläche wie die
+// frühere Übung (Git-Stand 44330f2, src/ui/practice.ts und das Sitzungsende in src/ui/pages.ts): Kopfzeile mit
+// ×, Fortschrittsbalken und Zähler; oben die Frage (Note bzw. Griffbild), darunter die Antworten in einer Zeile
+// und „Weiß nicht“. Richtig: Häkchen, nach kurzer Zeit (oder einem Tipp) weiter. Falsch: Feld mit der
+// richtigen Lösung über den Antworten, „Weiter“. Neue Töne werden beim ersten Mal vorgestellt.
+// Ohne Mikrofon, ohne Vorspielen, ohne Stufen (docs/app-liederbuch.md).
 
 import { fluteSvg } from "../music/flute";
-import { CARD_LABEL, choicesFor, nextCard, practicePool, recordAnswer, SESSION_CARDS, type Card } from "../music/learn";
+import { GRIP_TIPS, introSentence } from "../music/hints";
+import { choicesFor, nextStep, practicePool, QUESTION, recordAnswer, SESSION_CARDS, type CardKind, type Step } from "../music/learn";
 import { joinNames, nameHtml, nameText } from "../music/names";
 import { CHART, note } from "../music/notes";
-import { staffSvg } from "../music/staff";
+import { staffRange, staffSvg } from "../music/staff";
 import type { Learn } from "../store/data";
-import { esc, topbar, type Ctx, type View } from "./common";
+import { ICON_CHECK, ICON_X, pressGuard, topbar, type Ctx, type View } from "./common";
 
-/** Zeit (ms), bis nach einer richtigen Antwort die nächste Karte kommt */
-const NEXT_MS = 650;
+/** Nach „Richtig“ so lange stehen lassen, dass man die Bestätigung in Ruhe sieht (Tippen geht schneller) */
+const AUTO_NEXT_MS = 1800;
 
-type Phase = "choose" | "card" | "done";
+/** kleines Häkchen am richtigen Antwortknopf (wie früher) */
+const TICK = `<span class="okmark" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M3 7.4l2.6 2.6L11 4.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+
+/** Notenbereich der Fragen: alle Töne der Grifftabelle, damit die Note nicht springt */
+const RANGE = staffRange(CHART.map((n) => n.id));
+
+function flute(id: string): string {
+  return fluteSvg(note(id).fingering, `Griffbild ${nameText(id)}`);
+}
+
+type Phase = "choose" | "practice" | "done";
 
 interface Run {
-  card: Card | null;
-  n: number;
-  right: number;
-  answered: string | null;
-  wrongNotes: Set<string>;
+  step: Step | null;
+  /** beantwortete Karten */
+  graded: number;
+  correct: number;
+  difficult: Set<string>;
   learned: string[];
 }
 
@@ -30,25 +43,34 @@ function learnOf(ctx: Ctx): Learn {
 }
 
 export const learnView: View = (root, ctx) => {
-  let phase: Phase = ctx.data.learn ? "card" : "choose";
+  let phase: Phase = ctx.data.learn ? "practice" : "choose";
   let run: Run = newRun();
   let timer = 0;
+  let advanceArmed = false;
+  let lastCard: { id: string; kind?: CardKind } | null = null;
 
   function newRun(): Run {
-    return { card: null, n: 0, right: 0, answered: null, wrongNotes: new Set(), learned: [] };
+    return { step: null, graded: 0, correct: 0, difficult: new Set(), learned: [] };
   }
 
   const pool = () => practicePool(learnOf(ctx).known);
 
+  function clearTimer() {
+    window.clearTimeout(timer);
+    advanceArmed = false;
+  }
+
   // ------------------------------------------------------------ Töne wählen
-  const chooseHtml = () => {
+  function renderChoose() {
     const known = new Set(ctx.data.learn?.known ?? []);
     const chip = (id: string) => `<button class="chip notechip" data-note="${id}" aria-pressed="${known.has(id)}" aria-label="${nameText(id)}">${nameHtml(id)}</button>`;
     const plain = CHART.filter((n) => n.alter === 0);
     const half = CHART.filter((n) => n.alter !== 0);
-    return `
+    root.innerHTML = `
+<main class="screen page learnpick" data-phase="choose">
+  ${topbar("Töne auswählen")}
   <p class="help">Tippe die Töne an, die du schon sicher kannst – Note, Name und Griff. Geübt werden dann die übrigen.</p>
-  <div class="btnrow quick">
+  <div class="quick">
     <button class="pilltog" data-act="none">Ich kann noch keinen</button>
     <button class="pilltog" data-act="plain">Alle ohne Vorzeichen</button>
   </div>
@@ -56,165 +78,271 @@ export const learnView: View = (root, ctx) => {
   <div class="chips notechips" data-testid="plain-notes">${plain.map((n) => chip(n.id)).join("")}</div>
   <p class="flab">Halbtöne (mit ♯ oder ♭)</p>
   <div class="chips notechips" data-testid="half-notes">${half.map((n) => chip(n.id)).join("")}</div>
-  <p class="help" data-testid="pool-info"></p>
-  <button class="big" data-act="start">Üben</button>`;
-  };
-
-  const poolInfo = () => {
-    const known = ctx.data.learn?.known ?? [];
-    const rest = CHART.length - known.length;
-    return rest === 0 ? "Du kannst alle Töne – geübt werden dann alle zur Wiederholung." : `Geübt werden ${rest} Töne.`;
-  };
-
-  // ------------------------------------------------------------ Karte
-  const questionHtml = (c: Card) => {
-    const n = note(c.id);
-    if (c.kind === "name" || c.kind === "grip") return `<div class="lq staffq">${staffSvg(c.id, { label: `Note ${nameText(c.id)}` })}</div>`;
-    if (c.kind === "gripname") return `<div class="lq flq">${fluteSvg(n.fingering, "Griffbild")}</div>`;
-    return `<div class="lq nameq">${nameHtml(c.id)}</div>`;
-  };
-
-  const choiceHtml = (c: Card, id: string) => {
-    const state = run.answered === null ? "" : id === c.id ? " right" : id === run.answered ? " wrong" : " dim";
-    const inner =
-      c.kind === "grip"
-        ? fluteSvg(note(id).fingering, `Griffbild ${nameText(id)}`)
-        : c.kind === "note"
-          ? staffSvg(id, { variant: "narrow", label: `Note ${nameText(id)}` })
-          : nameHtml(id);
-    const label = c.kind === "grip" ? `Griff ${run.answered !== null ? nameText(id) : ""}` : c.kind === "note" ? "Note" : nameText(id);
-    return `<button class="lch ${c.kind}${state}" data-choice="${id}" aria-label="${esc(label)}"${run.answered !== null ? " disabled" : ""}>${inner}</button>`;
-  };
-
-  const cardHtml = () => {
-    const c = run.card!;
-    const wrong = run.answered !== null && run.answered !== c.id;
-    return `
-  <div class="lhead"><span class="lprog" data-testid="learn-progress">${run.n + 1} / ${SESSION_CARDS}</span><button class="textbtn" data-act="finish">Fertig</button></div>
-  <p class="lask" data-testid="learn-ask">${CARD_LABEL[c.kind]}</p>
-  ${questionHtml(c)}
-  <div class="lchoices ${c.kind}" data-testid="learn-choices" data-kind="${c.kind}" data-note="${c.id}">${c.choices.map((id) => choiceHtml(c, id)).join("")}</div>
-  ${
-    wrong
-      ? `<div class="lfb"><p class="msg err" data-testid="learn-feedback">Das war ${nameHtml(run.answered!)} – richtig ist ${nameHtml(c.id)}.</p>${
-          c.kind !== "grip" && c.kind !== "gripname" ? `<div class="lgrip">${fluteSvg(note(c.id).fingering, `Griffbild ${nameText(c.id)}`)}</div>` : ""
-        }<button class="big" data-act="next">Weiter</button></div>`
-      : ""
-  }`;
-  };
-
-  // ------------------------------------------------------------ Auswertung
-  const doneHtml = () => {
-    const known = ctx.data.learn?.known ?? [];
-    return `
-  <section class="ldone">
-    <p class="lscore" data-testid="learn-score"><b>${run.right}</b> von ${run.n} richtig</p>
-    ${run.learned.length ? `<p class="msg ok" data-testid="learn-learned">Neu gelernt: ${joinNames(run.learned)}</p>` : ""}
-    ${run.wrongNotes.size ? `<p data-testid="learn-hard">Noch üben: ${joinNames(CHART.map((n) => n.id).filter((id) => run.wrongNotes.has(id)))}</p>` : run.n ? `<p>Alles richtig.</p>` : ""}
-    <p class="help">Du kannst ${known.length} von ${CHART.length} Tönen.</p>
-  </section>
-  <button class="big" data-act="again">Weiter üben</button>
-  <button class="big alt" data-act="choose">Töne auswählen</button>`;
-  };
-
-  // ------------------------------------------------------------ Zeichnen
-  function render() {
-    window.clearTimeout(timer);
-    if (phase === "card" && !run.card) run.card = nextCard(pool(), learnOf(ctx).streak, null, Math.random);
-    const body = phase === "choose" ? chooseHtml() : phase === "card" ? cardHtml() : doneHtml();
-    const title = phase === "choose" ? "Töne auswählen" : "Töne lernen";
-    root.innerHTML = `<main class="screen page learn" data-phase="${phase}">${topbar(title)}${body}</main>`;
-    if (phase === "choose") root.querySelector<HTMLElement>('[data-testid="pool-info"]')!.textContent = poolInfo();
-    bind();
-  }
-
-  function bind() {
+  <p class="help" data-testid="pool-info">${poolInfo()}</p>
+  <div class="spacer"></div>
+  <button class="big" data-act="start">Üben</button>
+</main>`;
+    const l = learnOf(ctx);
     const on = (act: string, fn: () => void) => root.querySelector(`[data-act="${act}"]`)?.addEventListener("click", fn);
-    if (phase === "choose") {
-      const l = learnOf(ctx);
-      root.querySelectorAll<HTMLButtonElement>("[data-note]").forEach((b) =>
-        b.addEventListener("click", () => {
-          const id = b.dataset.note!;
-          const set = new Set(l.known);
-          if (set.has(id)) set.delete(id);
-          else set.add(id);
-          l.known = CHART.map((n) => n.id).filter((x) => set.has(x));
-          b.setAttribute("aria-pressed", String(set.has(id)));
-          root.querySelector<HTMLElement>('[data-testid="pool-info"]')!.textContent = poolInfo();
-          ctx.save();
-        }),
-      );
-      on("none", () => {
-        l.known = [];
+    root.querySelectorAll<HTMLButtonElement>("[data-note]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const id = b.dataset.note!;
+        const set = new Set(l.known);
+        if (set.has(id)) set.delete(id);
+        else set.add(id);
+        l.known = CHART.map((n) => n.id).filter((x) => set.has(x));
+        b.setAttribute("aria-pressed", String(set.has(id)));
+        root.querySelector<HTMLElement>('[data-testid="pool-info"]')!.textContent = poolInfo();
         ctx.save();
-        render();
-      });
-      on("plain", () => {
-        l.known = CHART.filter((n) => n.alter === 0).map((n) => n.id);
-        ctx.save();
-        render();
-      });
-      on("start", () => {
-        ctx.save();
-        phase = "card";
-        run = newRun();
-        render();
-      });
-    } else if (phase === "card") {
-      root.querySelectorAll<HTMLButtonElement>("[data-choice]").forEach((b) => b.addEventListener("click", () => answer(b.dataset.choice!)));
-      on("next", () => advance());
-      on("finish", () => {
-        window.clearTimeout(timer);
-        if (run.answered !== null) run.n++; // beantwortete Karte zählt mit
-        phase = "done";
-        render();
-      });
-    } else {
-      on("again", () => {
-        phase = "card";
-        run = newRun();
-        render();
-      });
-      on("choose", () => {
-        phase = "choose";
-        render();
-      });
-    }
+      }),
+    );
+    on("none", () => {
+      l.known = [];
+      ctx.save();
+      renderChoose();
+    });
+    on("plain", () => {
+      l.known = CHART.filter((n) => n.alter === 0).map((n) => n.id);
+      ctx.save();
+      renderChoose();
+    });
+    on("start", () => {
+      ctx.save();
+      startRun();
+    });
   }
 
-  function answer(id: string) {
-    const c = run.card;
-    if (!c || run.answered !== null) return;
-    run.answered = id;
-    const right = id === c.id;
-    if (right) run.right++;
-    else run.wrongNotes.add(c.id);
-    if (recordAnswer(learnOf(ctx), c.id, right)) run.learned.push(c.id);
-    ctx.save();
-    render();
-    if (right) timer = window.setTimeout(advance, NEXT_MS);
+  function poolInfo(): string {
+    const rest = CHART.length - (ctx.data.learn?.known.length ?? 0);
+    return rest === 0 ? "Du kannst alle Töne – geübt werden dann alle zur Wiederholung." : `Geübt werden ${rest} Töne.`;
+  }
+
+  // ------------------------------------------------------------ Üben
+  function startRun() {
+    phase = "practice";
+    run = newRun();
+    lastCard = null;
+    advance();
   }
 
   function advance() {
-    window.clearTimeout(timer);
-    run.n++;
-    if (run.n >= SESSION_CARDS) {
-      phase = "done";
-      render();
-      return;
-    }
-    run.card = nextCard(pool(), learnOf(ctx).streak, run.card, Math.random);
-    run.answered = null;
+    clearTimer();
+    if (run.graded >= SESSION_CARDS) return finish();
+    run.step = nextStep(pool(), learnOf(ctx).streak, lastCard, Math.random);
     render();
   }
 
-  render();
-  // Für automatische Tests und Bildschirmfotos: eine bestimmte Karte zeigen
-  (window as unknown as { __learnCard: unknown }).__learnCard = (kind: Card["kind"], id: string, choices?: string[]) => {
-    phase = "card";
-    run.card = { kind, id, choices: choices ?? choicesFor(id, kind, Math.random) };
-    run.answered = null;
+  function finish() {
+    clearTimer();
+    phase = "done";
+    render();
+  }
+
+  function header(label: string): string {
+    const pct = Math.round((run.graded / SESSION_CARDS) * 100);
+    return (
+      `<div class="barrow"><button class="iconbtn x" data-act="close" aria-label="Üben beenden">${ICON_X}</button>` +
+      `<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${SESSION_CARDS}" aria-valuenow="${run.graded}"><i style="width:${pct}%"></i></div>` +
+      `<span class="count" data-testid="count">${label}</span></div>`
+    );
+  }
+
+  function bindCommon(main: HTMLElement) {
+    main.querySelector('[data-act="close"]')!.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (run.graded > 0) finish();
+      else ctx.go("#/");
+    });
+    // Nach „Richtig“: Tippen irgendwo geht schneller weiter
+    main.addEventListener("click", (e) => {
+      if (advanceArmed && !(e.target as HTMLElement).closest('[data-act="close"]')) advance();
+    });
+  }
+
+  function renderIntro(id: string) {
+    const tip = GRIP_TIPS[id];
+    root.innerHTML = `
+<main class="screen fit prac intro" data-step="intro" data-note="${id}">
+  ${header("Neuer Ton")}
+  <div class="stage">${staffSvg(id, { range: RANGE, label: `Note ${nameText(id)}` })}<p class="q">Ein neuer Ton</p></div>
+  <div class="answer">
+    <div class="panel neutral" data-testid="panel"><div class="fl">${flute(id)}</div><div class="txt">
+      <span class="newtag">Neu</span><span class="name">${nameHtml(id)}</span>
+      <span class="sub">${introSentence(id)}</span>${tip ? `<span class="tip">${tip}</span>` : ""}
+    </div></div>
+    <button class="go" data-act="intro-ok">Verstanden</button>
+  </div>
+</main>`;
+    const main = root.querySelector("main")!;
+    bindCommon(main);
+    const pressedHere = pressGuard(main);
+    const ok = main.querySelector('[data-act="intro-ok"]')!;
+    ok.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!pressedHere(e, ok)) return;
+      const l = learnOf(ctx);
+      l.streak[id] ??= 0; // vorgestellt
+      ctx.save();
+      lastCard = { id };
+      advance();
+    });
+  }
+
+  function renderCard(st: Extract<Step, { type: "card" }>) {
+    const { id, kind, choices } = st;
+    const stage = kind === "note" ? `<div class="flbig">${flute(id)}</div>` : staffSvg(id, { range: RANGE, label: "Note" });
+    let btns: string;
+    if (kind === "name") {
+      btns = `<div class="btns">${choices.map((c) => `<button data-choice="${c}" aria-label="${nameText(c)}">${nameHtml(c)}</button>`).join("")}</div>`;
+    } else if (kind === "griff") {
+      btns = `<div class="btns fing">${choices.map((c, i) => `<button data-choice="${c}" aria-label="Griff ${i + 1}">${fluteSvg(note(c).fingering, `Griff ${i + 1}`)}</button>`).join("")}</div>`;
+    } else {
+      const r = staffRange(choices);
+      btns = `<div class="btns staffs">${choices
+        .map((c, i) => `<button data-choice="${c}" aria-label="Note ${i + 1}">${staffSvg(c, { variant: "narrow", range: r, label: `Note ${i + 1}` })}</button>`)
+        .join("")}</div>`;
+    }
+    // Rückmeldung ohne Verschieben: „Richtig“ ersetzt nur die Zeile „Weiß nicht“ (gleiche Höhe),
+    // „Falsch“ legt sich als .slot über die Antworten.
+    root.innerHTML = `
+<main class="screen fit prac ask kind-${kind}" data-step="card" data-kind="${kind}" data-note="${id}">
+  ${header(`${run.graded + 1} von ${SESSION_CARDS}`)}
+  <div class="stage">${stage}<p class="q">${QUESTION[kind]}</p></div>
+  <div class="answer">${btns}<div class="idkrow" aria-live="polite"><button class="textbtn" data-act="idk">Weiß nicht</button></div><div class="slot" aria-live="polite"></div></div>
+</main>`;
+    const main = root.querySelector("main")!;
+    bindCommon(main);
+    const pressedHere = pressGuard(main);
+    const slot = main.querySelector(".slot")!;
+    const idkRow = main.querySelector(".idkrow")!;
+    let answered = false;
+
+    const setPhase = (p: "ok" | "err") => {
+      main.classList.remove("ask");
+      main.classList.add(p);
+    };
+    const markButtons = (chosen: string | null) => {
+      main.querySelectorAll<HTMLButtonElement>(".btns button").forEach((b) => {
+        b.disabled = true;
+        const c = b.dataset.choice;
+        if (c === id) {
+          b.classList.add("right");
+          b.insertAdjacentHTML("beforeend", TICK);
+        } else b.classList.add("dim");
+        if (c === chosen && c !== id) b.classList.add("chosen");
+      });
+    };
+    const grade = (right: boolean) => {
+      answered = true;
+      run.graded++;
+      if (right) run.correct++;
+      else run.difficult.add(id);
+      if (recordAnswer(learnOf(ctx), id, right)) run.learned.push(id);
+      lastCard = { id, kind };
+      ctx.save();
+    };
+    const errPanel = (head: string) => {
+      // Nur der richtige Name, mittig; wo die Antwort ein Bild ist, bleibt sie als Bild daneben
+      const pic = kind === "griff" ? `<div class="fl">${flute(id)}</div>` : kind === "note" ? `<div class="fl st">${staffSvg(id, { variant: "narrow", label: `Note ${nameText(id)}` })}</div>` : "";
+      return (
+        `<div class="panel err center${pic ? "" : " solo"}" data-testid="panel">${pic}<div class="txt"><span class="head">${head}</span>` +
+        `<span class="name">${nameHtml(id)}</span></div></div><button class="go" data-act="next">Weiter</button>`
+      );
+    };
+    const showErr = (head: string) => {
+      setPhase("err");
+      slot.innerHTML = errPanel(head);
+      const go = slot.querySelector<HTMLButtonElement>('[data-act="next"]')!;
+      go.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (!pressedHere(e, go)) return;
+        advance();
+      });
+      go.focus({ preventScroll: true });
+    };
+
+    main.querySelectorAll<HTMLButtonElement>(".btns button").forEach((b) =>
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (answered || !pressedHere(e, b)) return;
+        const c = b.dataset.choice!;
+        const ok = c === id;
+        grade(ok);
+        markButtons(c);
+        if (ok) {
+          setPhase("ok");
+          slot.innerHTML = "";
+          idkRow.innerHTML = `<span class="okline" data-testid="panel">${ICON_CHECK}<span>Richtig</span><span class="name">${nameHtml(id)}</span></span>`;
+          timer = window.setTimeout(advance, AUTO_NEXT_MS);
+          advanceArmed = true;
+        } else showErr("Nicht ganz");
+      }),
+    );
+    const idkBtn = main.querySelector('[data-act="idk"]')!;
+    idkBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (answered || !pressedHere(e, idkBtn)) return;
+      grade(false);
+      markButtons(null);
+      showErr("Auflösung");
+    });
+  }
+
+  // ------------------------------------------------------------ Auswertung (wie das frühere Sitzungsende)
+  function renderDone() {
+    const allRight = run.graded > 0 && run.correct === run.graded;
+    const known = ctx.data.learn?.known.length ?? 0;
+    const difficult = CHART.map((n) => n.id).filter((id) => run.difficult.has(id));
+    root.innerHTML = `
+<main class="screen summary" data-phase="done">
+  <h1>${allRight ? "Wunderbar" : "Geschafft"}</h1>
+  <section class="block"><span class="num" data-testid="score">${run.correct} von ${run.graded}</span><span class="lbl">richtig</span></section>
+  <section class="block">${
+    difficult.length
+      ? `<span class="lbl">Schwierig waren</span><span class="v" data-testid="difficult">${joinNames(difficult)}</span>`
+      : run.graded
+        ? `<span class="v">Alles ohne Fehler.</span>`
+        : ""
+  }</section>
+  ${run.learned.length ? `<div class="new" data-testid="learned"><span class="soft">Fünfmal hintereinander richtig</span><span class="v">Neu gelernt: ${joinNames(run.learned)}</span></div>` : ""}
+  <p class="soft" data-testid="known-count">Du kannst ${known} von ${CHART.length} Tönen.</p>
+  <div class="spacer"></div>
+  <div class="btnrow">
+    <button class="big" data-act="again">Weiter üben</button>
+    <button class="big alt" data-act="choose">Töne auswählen</button>
+  </div>
+</main>`;
+    const main = root.querySelector("main")!;
+    const pressedHere = pressGuard(main);
+    const again = main.querySelector('[data-act="again"]')!;
+    again.addEventListener("click", (e) => {
+      if (pressedHere(e, again)) startRun();
+    });
+    const choose = main.querySelector('[data-act="choose"]')!;
+    choose.addEventListener("click", (e) => {
+      if (!pressedHere(e, choose)) return;
+      phase = "choose";
+      render();
+    });
+  }
+
+  function render() {
+    if (phase === "choose") return renderChoose();
+    if (phase === "done") return renderDone();
+    const st = run.step;
+    if (!st) return advance();
+    if (st.type === "intro") renderIntro(st.id);
+    else renderCard(st);
+  }
+
+  if (phase === "practice") startRun();
+  else render();
+  // Für automatische Tests und Bildschirmfotos: einen bestimmten Schritt zeigen
+  (window as unknown as { __learnCard: unknown }).__learnCard = (kind: CardKind | "intro", id: string, choices?: string[]) => {
+    clearTimer();
+    phase = "practice";
+    run.step = kind === "intro" ? { type: "intro", id } : { type: "card", kind, id, choices: choices ?? choicesFor(id, kind, Math.random) };
     render();
   };
-  return () => window.clearTimeout(timer);
+  return () => clearTimer();
 };

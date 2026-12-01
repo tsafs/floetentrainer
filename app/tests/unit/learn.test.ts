@@ -1,6 +1,6 @@
 // Töne lernen: Auswahl der geübten Töne, Ziehen, Antwortmöglichkeiten, gelernte Töne.
 import { describe, expect, it } from "vitest";
-import { choicesFor, LEARNED_STREAK, nextCard, pickNote, practicePool, recordAnswer } from "../../src/music/learn";
+import { choicesFor, LEARNED_STREAK, nextStep, pickNote, practicePool, recordAnswer, type CardKind } from "../../src/music/learn";
 import { CHART, note } from "../../src/music/notes";
 import { normalizeData } from "../../src/store/data";
 
@@ -39,23 +39,29 @@ describe("Töne lernen", () => {
   it("Auswahl: vier verschiedene, genau einmal der gefragte Ton; bei Griffen keine gleichen Griffbilder", () => {
     const rng = seeded(7);
     for (const n of CHART) {
-      for (const kind of ["name", "grip", "gripname", "note"] as const) {
+      for (const kind of ["name", "griff", "note"] as const) {
         const c = choicesFor(n.id, kind, rng);
         expect(c).toHaveLength(4);
         expect(new Set(c).size).toBe(4);
         expect(c.filter((x) => x === n.id)).toHaveLength(1);
-        if (kind === "grip") expect(new Set(c.map((x) => note(x).fingering)).size).toBe(4);
+        // nie gleicher Griff oder gleiche Höhe, bei Namen nie derselbe Name in anderer Oktave
+        expect(new Set(c.map((x) => note(x).fingering)).size).toBe(4);
+        expect(new Set(c.map((x) => note(x).midi)).size).toBe(4);
+        if (kind === "name") expect(c.filter((x) => note(x).name === n.name)).toHaveLength(1);
       }
     }
   });
 
-  it("Karten wechseln die Art", () => {
+  it("ein Ton, der noch nie dran war, wird erst vorgestellt; danach Karten, deren Art wechselt", () => {
     const rng = seeded(11);
-    let last = nextCard(["c1", "d1", "e1"], {}, null, rng);
+    expect(nextStep(["c1"], {}, null, rng)).toEqual({ type: "intro", id: "c1" });
+    const streak = { c1: 0, d1: 0, e1: 0 };
+    let last: { id: string; kind?: CardKind } | null = null;
     for (let i = 0; i < 50; i++) {
-      const c = nextCard(["c1", "d1", "e1"], {}, last, rng);
-      expect(c.kind).not.toBe(last.kind);
-      last = c;
+      const st = nextStep(["c1", "d1", "e1"], streak, last, rng);
+      if (st.type !== "card") throw new Error("Karte erwartet");
+      if (last?.kind) expect(st.kind).not.toBe(last.kind);
+      last = { id: st.id, kind: st.kind };
     }
   });
 

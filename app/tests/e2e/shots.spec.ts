@@ -124,15 +124,18 @@ for (const size of SIZES) {
       await page.getByRole("button", { name: "Üben" }).click();
       const card = (kind: string, id: string, choices: string[]) =>
         page.evaluate(([k, i, c]) => (window as unknown as { __learnCard(k: string, i: string, c: string[]): void }).__learnCard(k as string, i as string, c as unknown as string[]), [kind, id, choices] as const);
+      await card("intro", "fis1", []);
+      await shot(page, "n2-neu");
       await card("name", "fis1", ["f1", "fis1", "g1", "e1"]);
-      await shot(page, "n2-name");
-      await card("grip", "b1", ["a1", "h1", "b1", "gis1"]);
-      await shot(page, "n3-griff");
-      await card("gripname", "cis2", ["c2", "d2", "cis2", "es2"]);
-      await page.locator('[data-choice="d2"]').click();
-      await shot(page, "n4-falsch");
+      await shot(page, "n3-name");
+      await card("griff", "b1", ["a1", "h1", "b1", "gis1"]);
+      await page.locator('[data-choice="b1"]').click();
+      await page.clock.runFor(400); // Einblenden der Rückmeldung
+      await shot(page, "n4-griff-richtig");
       await card("note", "es1", ["e1", "d1", "es1", "f1"]);
-      await shot(page, "n5-note");
+      await page.locator('[data-choice="e1"]').click();
+      await page.clock.runFor(400);
+      await shot(page, "n5-note-falsch");
     });
 
     test("Grifftabelle, Tonseite, Einstellungen, Menü", async ({ page }) => {

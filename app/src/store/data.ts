@@ -54,7 +54,21 @@ export const GENRES = [
 export type Genre = (typeof GENRES)[number];
 
 /** Stimmungen */
-export const MOODS = ["froehlich", "ruhig", "feierlich", "wehmuetig"] as const;
+export const MOODS = [
+  "froehlich",
+  "schwungvoll",
+  "verspielt",
+  "kraftvoll",
+  "ruhig",
+  "vertraeumt",
+  "besinnlich",
+  "feierlich",
+  "romantisch",
+  "wehmuetig",
+  "traurig",
+  "geheimnisvoll",
+  "sonstiges",
+] as const;
 export type Mood = (typeof MOODS)[number];
 
 /** Was je Lied gemerkt wird (Schlüssel ist die Liedkennung, z. B. "jingle-bells"). */
