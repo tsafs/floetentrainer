@@ -84,14 +84,14 @@ describe("Version 3", () => {
     const d = defaultData();
     expect(d.version).toBe(3);
     expect(DATA_VERSION).toBe(3);
-    expect(d).toEqual({ version: 3, app: "floetentrainer", settings: { theme: "auto", sound: "melody", metronome: false }, songs: {}, recent: [], ownSongs: [] });
+    expect(d).toEqual({ version: 3, app: "floetentrainer", settings: { theme: "auto", sound: "melody", zoom: 90 }, songs: {}, recent: [], ownSongs: [] });
   });
 
   it("Umwandlung aus Version 2: Lernstand und Flöten fallen weg, Tempo, Darstellung und eigene Lieder bleiben", () => {
     const d = normalizeData(v2());
     expect(d.version).toBe(3);
     expect(Object.keys(d).sort()).toEqual(["app", "ownSongs", "recent", "settings", "songs", "version"]);
-    expect(d.settings).toEqual({ theme: "dark", sound: "melody", metronome: false });
+    expect(d.settings).toEqual({ theme: "dark", sound: "melody", zoom: 90 });
     // Tempo bleibt (begrenzt), alte Bestwerte nicht
     expect(d.songs).toEqual({ "jingle-bells": { tempo: 80 }, "alle-meine-entchen": { tempo: 120 } });
     expect(d.ownSongs).toEqual([
@@ -134,9 +134,12 @@ describe("Version 3", () => {
     expect(n.recent).toEqual(["a", "b"]);
   });
 
-  it("Klang und Metronom: Unbekanntes fällt auf den Standard zurück", () => {
-    expect(normalizeData({ version: 3, settings: { sound: "silent", metronome: true } }).settings).toEqual({ theme: "auto", sound: "silent", metronome: true });
-    expect(normalizeData({ version: 3, settings: { sound: "laut", metronome: "ja", theme: "bunt" } }).settings).toEqual({ theme: "auto", sound: "melody", metronome: false });
+  it("Klang und Notengröße: Unbekanntes fällt auf den Standard zurück, Größe in 10-%-Schritten von 60 bis 140", () => {
+    expect(normalizeData({ version: 3, settings: { sound: "silent", zoom: 70 } }).settings).toEqual({ theme: "auto", sound: "silent", zoom: 70 });
+    expect(normalizeData({ version: 3, settings: { sound: "laut", zoom: "groß", theme: "bunt" } }).settings).toEqual({ theme: "auto", sound: "melody", zoom: 90 });
+    expect(normalizeData({ version: 3, settings: { zoom: 400 } }).settings.zoom).toBe(140);
+    expect(normalizeData({ version: 3, settings: { zoom: 10 } }).settings.zoom).toBe(60);
+    expect(normalizeData({ version: 3, settings: { zoom: 84 } }).settings.zoom).toBe(80);
   });
 
   it("eigene Lieder: Format, Merkmale und Komponist werden geprüft", () => {
@@ -164,7 +167,7 @@ describe("Version 3", () => {
 
   it("Sicherung hin und zurück ergibt dieselben Daten", () => {
     const d: AppData = defaultData();
-    d.settings = { theme: "light", sound: "silent", metronome: true };
+    d.settings = { theme: "light", sound: "silent", zoom: 120 };
     d.songs = { "jingle-bells": { tempo: 85, fav: true } };
     d.recent = ["jingle-bells"];
     d.ownSongs = [{ id: "xml-a", title: "A", format: "musicxml", source: "<x/>", number: null, index: 0, shift: 0, added: 5, composer: "Bach", genres: ["klassik"], moods: ["ruhig"] }];

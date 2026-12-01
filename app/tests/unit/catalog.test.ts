@@ -1,10 +1,9 @@
 // Liederbuch: Merkmale der Lieder, Suche, Filter, Sortierung und Gruppen.
 import { describe, expect, it } from "vitest";
-import { arrange, catalog, composerKey, difficulty, emptyFilter, fold, HEFT_META, matches, tempoClass, type CatalogEntry } from "../../src/songs/catalog";
+import { arrange, catalog, composerKey, emptyFilter, fold, HEFT_META, matches, tempoClass, type CatalogEntry } from "../../src/songs/catalog";
 import { SONGS, songById } from "../../src/songs/library";
 import { addOwnSongs, readImport } from "../../src/songs/own";
 import { defaultData, GENRES, MOODS, toggleFav } from "../../src/store/data";
-import { song } from "./songs-helpers";
 
 const titles = (es: CatalogEntry[]) => es.map((e) => e.title);
 
@@ -26,14 +25,6 @@ describe("Merkmale der Heft-Lieder", () => {
     expect(tempoClass(songById("alle-meine-entchen")!)).toBe("mittel");
     expect(tempoClass(songById("jingle-bells")!)).toBe("schnell");
   });
-
-  it("Schwierigkeit 1–3: einfache Lieder leicht, weite und schnelle schwer", () => {
-    expect(difficulty(songById("uebung-1")!)).toBe(1);
-    expect(difficulty(songById("alle-meine-entchen")!)).toBe(1);
-    expect(difficulty(songById("malle-symen")!)).toBe(3);
-    expect(difficulty(song("g'4 a'4 h'4 c''4 | d''1 ||"))).toBe(1);
-    for (const s of SONGS) expect([1, 2, 3]).toContain(difficulty(s));
-  });
 });
 
 describe("Liederbuch", () => {
@@ -45,7 +36,7 @@ describe("Liederbuch", () => {
     const all = catalog(d);
     expect(all.length).toBe(SONGS.length + 1);
     const own = all.find((e) => e.own)!;
-    expect(own).toMatchObject({ title: "Mein Lied", composer: "Anna Muster", genres: ["feste"], moods: ["froehlich"], difficulty: 1 });
+    expect(own).toMatchObject({ title: "Mein Lied", composer: "Anna Muster", genres: ["feste"], moods: ["froehlich"] });
     expect(all.find((e) => e.id === "jingle-bells")!.fav).toBe(true);
     expect(all.filter((e) => e.fav).length).toBe(1);
   });
@@ -104,12 +95,6 @@ describe("Liederbuch", () => {
     const [g] = arrange(catalog(defaultData()), "range");
     const spans = g.entries.map((e) => e.high!.midi - e.low!.midi);
     expect(spans).toEqual([...spans].sort((a, b) => a - b));
-  });
-
-  it("Sortierung nach Schwierigkeit: Gruppen Leicht, Mittel, Anspruchsvoll", () => {
-    const groups = arrange(catalog(defaultData()), "difficulty");
-    expect(groups.map((g) => g.label)).toEqual(["Leicht", "Mittel", "Anspruchsvoll"]);
-    groups.forEach((g, i) => g.entries.forEach((e) => expect(e.difficulty).toBe(i + 1)));
   });
 
   it("Sortierung nach Komponist: nach Nachnamen gruppiert, Volksweisen und Unbekanntes am Ende", () => {

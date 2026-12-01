@@ -21,8 +21,8 @@ export interface Settings {
   theme: Theme;
   /** zuletzt gewählter Klang auf der Liedseite */
   sound: Sound;
-  /** Metronom beim Vorspielen der Melodie zuschalten */
-  metronome: boolean;
+  /** Notengröße auf der Liedseite in Prozent der Grundgröße (ZOOM_MIN–ZOOM_MAX, Schritt ZOOM_STEP) */
+  zoom: number;
 }
 
 /** Rubriken der Liederliste (Reihenfolge = Reihenfolge der Filter-Chips) */
@@ -89,7 +89,10 @@ export interface AppData {
   ownSongs: OwnSong[];
 }
 
-export const DEFAULT_SETTINGS: Settings = { theme: "auto", sound: "melody", metronome: false };
+export const ZOOM_MIN = 60;
+export const ZOOM_MAX = 140;
+export const ZOOM_STEP = 10;
+export const DEFAULT_SETTINGS: Settings = { theme: "auto", sound: "melody", zoom: 90 };
 
 export function defaultData(): AppData {
   return { version: DATA_VERSION, app: "floetentrainer", settings: { ...DEFAULT_SETTINGS }, songs: {}, recent: [], ownSongs: [] };
@@ -161,7 +164,7 @@ export function normalizeData(raw: unknown): AppData {
     const s = d.settings;
     if (typeof s.theme === "string" && (THEMES as string[]).includes(s.theme)) out.settings.theme = s.theme as Theme;
     if (typeof s.sound === "string" && (SOUNDS as string[]).includes(s.sound)) out.settings.sound = s.sound as Sound;
-    if (typeof s.metronome === "boolean") out.settings.metronome = s.metronome;
+    if (isNum(s.zoom)) out.settings.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(s.zoom / ZOOM_STEP) * ZOOM_STEP));
   }
   // Einstellungen je Lied: Fehlerhaftes wird still übergangen (es geht nur um Bequemlichkeit)
   if (isObj(d.songs)) {

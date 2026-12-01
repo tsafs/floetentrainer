@@ -29,25 +29,34 @@ mit Mikrofon. Ziel: Lieder digital sammeln, ansehen, vorspielen lassen und dazu 
     Alte Musik, Klassik, Folk, Übungen, Sonstiges
   - Stimmung: fröhlich, ruhig, feierlich, wehmütig
   - Tempo: langsam, mittel, schnell (aus dem Grundtempo)
-- **Sortierung**: Name (Standard), Komponist, Rubrik, Umfang, Schwierigkeit. Bei Komponist, Rubrik und
-  Schwierigkeit wird gruppiert (ein Lied kann in mehreren Rubriken stehen). Filter und Sortierung merkt das
+- Suche, Filter und Sortieren stehen in einer Zeile; Filter und Sortieren öffnen je ein Feld darunter
+  (immer nur eins offen, Sortieren schließt nach der Wahl).
+- **Sortierung**: Name (Standard), Komponist, Rubrik, Tonumfang. Bei Komponist und Rubrik wird gruppiert (ein Lied kann in mehreren Rubriken stehen). Filter und Sortierung merkt das
   Gerät (localStorage `floetentrainer-liederbuch`, nicht in der Sicherung); die Suche gilt nur bis zum Neuladen.
-- **Schwierigkeit** (1–3 Punkte) wird geschätzt aus Tonumfang, schweren Griffen (Gabelgriffe, halbe Löcher,
-  c¹, Töne ab e²), Rhythmus (Sechzehntel, Triolen, Achtel, Punktierungen), Länge und Tönen pro Sekunde.
+- **Schwierigkeit** gibt es nicht mehr (Nachsteuerung 01.12.2026): eine automatische Schätzung war zu grob und
+  subjektiv; der Tonumfang steht in jeder Zeile.
 - **Tempo-Einordnung** aus dem Grundtempo: unter 76 Schlägen langsam, unter 100 mittel, sonst schnell.
-- Jede Zeile: Titel, Komponist, Umfang (z. B. „d¹–e²“), Schwierigkeit als 1–3 Punkte.
+- Jede Zeile (kompakt): Titel, Komponist, Tonumfang (z. B. „d¹–e²“), Stern. Favoriten oben als schmale Kärtchen nur mit Titel.
 - Zurück von einem Lied (Zurück-Pfeil oder Zurück-Geste): Liste steht an derselben Stelle (Scrollstand, Filter, Suche bleiben).
 - Merkmale der Heft-Lieder stehen in `app/src/songs/catalog.ts` (`HEFT_META`; ein Test prüft, dass jedes Lied welche hat); eigene Lieder bekommen sie beim Hinzufügen
   und lassen sich auf der Liedseite ändern.
 
 ## Liedseite
-- **Klang**: Melodie · nur Metronom · still. Die Markierung läuft in jedem Fall im Tempo mit.
+- **Klang**: Melodie · nur Metronom · still. Die Markierung läuft in jedem Fall im Tempo mit. (Ein eigenes
+  Metronom zur Melodie gibt es seit der Nachsteuerung nicht mehr.)
+- **Tempo** mit − und + in 5-%-Schritten (50–120 %), Anzeige „♩ = 84“ und Prozent; gemerkt je Lied.
+- **Notengröße** mit Lupe − / + über den Noten (60–140 % in 10-%-Schritten, Standard 90 %), gilt für alle
+  Lieder (`settings.zoom`). Kleinere Noten bekommen kleineren Liedtext (nicht unter 12 px).
+- **Hinweise** stehen nicht dauernd da: ⓘ über den Noten zeigt sie ein paar Sekunden lang; beim Wiederholen
+  erscheinen sie kurz von selbst.
+- Kopfzeile: Komponist, Tonart, Taktart und Grundtempo in einer Zeile (zu lange Komponistennamen werden
+  gekürzt). „Volksweise“ heißt: überlieferte Melodie, Komponist unbekannt.
 - **Einzählen** immer, auch wenn ein Takt angetippt wird (auch während des Abspielens).
 - **Mitlauf**: Die aktuelle Zeile steht im oberen Drittel, darüber höchstens eine vergangene Zeile (blass),
   darunter die kommenden. Die Ansicht rückt nur beim Zeilenwechsel weiter, in einer kurzen Bewegung.
-- **Stelle wiederholen**: Schalter in der Leiste; dann ersten und letzten Takt antippen. Die Stelle läuft in
-  Schleife (eingezählt wird nur am Anfang). **Schneller werden** (nur mit Wiederholen): je Durchgang +5 % bis
-  100 %.
+- **Wiederholen**: Schalter in der Leiste. Ohne Auswahl läuft das ganze Lied in Schleife; ersten und letzten
+  Takt antippen wählt eine Stelle (eingezählt wird nur am Anfang). **schneller** erscheint nur beim
+  Wiederholen: je Durchgang +5 % bis 100 %.
 - **Griff antippen**: Tippen genau auf einen Notenkopf (auch während des Spielens) zeigt das Griffbild als
   schwebendes Fenster über den Noten, nichts verschiebt sich. Tippen daneben, Scrollen oder Escape schließt.
   Tippen anderswo im Takt startet ab diesem Takt.
@@ -60,7 +69,7 @@ Lieder bleiben. Eine ältere App lehnt Version 3 ab und überschreibt nichts.
 
 ```
 { version: 3, app: "floetentrainer",
-  settings: { theme, sound: "melody" | "click" | "silent", metronome },
+  settings: { theme, sound: "melody" | "click" | "silent", zoom },
   songs: { <kennung>: { tempo?, fav? } },
   recent: [<kennung>, …]   // höchstens 10, neueste zuerst
   ownSongs: [{ id, title, format: "abc" | "musicxml", source, number, index, shift, added,

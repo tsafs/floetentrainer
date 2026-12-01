@@ -37,12 +37,12 @@ Silben, Atemzeichen, Seitenumbrüche.
    `app-uebungen.md`, `erkennung.md`, Mitspielen in `app-lieder.md`) beschreiben diesen alten Stand; der Code
    dazu steht in der Git-Geschichte (letzter Stand vor dem Umbau: Commit `44330f2`).
    - Wo was liegt: Liederbuch-Startseite `app/src/ui/home.ts` (Favoriten, zuletzt gespielt, Suche, Filter,
-     Sortierung, Scrollstand), Merkmale der Heft-Lieder, Schwierigkeit, Filter und Sortierung
+     Sortierung, Scrollstand), Merkmale der Heft-Lieder, Filter und Sortierung
      `app/src/songs/catalog.ts`, Liedseite `app/src/ui/songs.ts` (Klang, Einzählen, Mitlauf, Wiederholen,
      Schneller werden, Griff-Fenster, Lesemodus quer), eigene Lieder `app/src/songs/own.ts` und
      `app/src/ui/own-songs.ts`, MusicXML `app/src/songs/musicxml.ts` (übersetzt nach ABC, dann `abc.ts`),
      XML-Leser `xml.ts`, .mxl-Entpacken `unzip.ts`. Grifftabelle und Tonseite bleiben.
-   - **Datenformat Version 3** (`app/src/store/data.ts`): `settings` (theme, sound, metronome), `songs`
+   - **Datenformat Version 3** (`app/src/store/data.ts`): `settings` (theme, sound, zoom), `songs`
      (tempo, fav), `recent`, `ownSongs` (format abc|musicxml, source, Merkmale). Umwandlung aus Version 0–2;
      eine ältere App lehnt Version 3 ab. Tests `app/tests/unit/data.test.ts`.
    - Tests: `npm test` (Vitest, u. a. `catalog.test.ts`, `musicxml.test.ts`, `own-songs.test.ts`) und

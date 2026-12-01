@@ -10,7 +10,6 @@ import { midiNameHtml } from "../music/names";
 import {
   arrange,
   catalog,
-  DIFF_LABEL,
   emptyFilter,
   GENRE_LABEL,
   matches,
@@ -29,12 +28,13 @@ import { takeListNote } from "./own-songs";
 /** Schlüssel für Filter und Sortierung (Bequemlichkeit je Gerät) */
 export const LIST_VIEW_KEY = "floetentrainer-liederbuch";
 
-const SORTS: SortKey[] = ["name", "composer", "genre", "range", "difficulty"];
+const SORTS: SortKey[] = ["name", "composer", "genre", "range"];
 
 interface ListState {
   filter: ListFilter;
   sort: SortKey;
-  filtersOpen: boolean;
+  /** offenes Feld unter der Suchzeile */
+  panel: "filters" | "sort" | null;
 }
 
 /** Zustand der Liste während der Sitzung (Suche bleibt nur hier, nicht im localStorage) */
@@ -43,7 +43,7 @@ let state: ListState | null = null;
 let savedScroll = 0;
 
 function loadState(): ListState {
-  const s: ListState = { filter: emptyFilter(), sort: "name", filtersOpen: false };
+  const s: ListState = { filter: emptyFilter(), sort: "name", panel: null };
   try {
     const v: unknown = JSON.parse(localStorage.getItem(LIST_VIEW_KEY) ?? "{}");
     if (typeof v === "object" && v !== null) {
@@ -72,14 +72,9 @@ function saveState(s: ListState): void {
 
 const ICON_STAR = `<svg class="star" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 2.6l2.55 5.36 5.86.74-4.3 4.05 1.1 5.8L11 15.73l-5.2 2.82 1.1-5.8-4.3-4.05 5.86-.74z" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
 const ICON_SEARCH = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="7.6" cy="7.6" r="5" fill="none" stroke-width="1.5"/><path d="M11.4 11.4l4.4 4.4" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const ICON_SORT = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M5.5 3v12M2.8 12.3 5.5 15l2.7-2.7M12.5 15V3M9.8 5.7 12.5 3l2.7 2.7" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const ICON_FILTER = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 4.5h13M5 9h8M7.5 13.5h3" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 const ICON_PLUS = `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v13M3.5 10h13" fill="none" stroke-width="1.6" stroke-linecap="round"/></svg>`;
-
-/** Schwierigkeit als 1–3 Punkte */
-export function diffDots(d: 1 | 2 | 3 | null): string {
-  if (!d) return "";
-  return `<span class="dots" role="img" aria-label="Schwierigkeit: ${DIFF_LABEL[d]}" title="${DIFF_LABEL[d]}">${[1, 2, 3].map((k) => `<i${k <= d ? ' class="on"' : ""}></i>`).join("")}</span>`;
-}
 
 /** „d¹–e²“ */
 export function rangeHtml(e: Pick<CatalogEntry, "low" | "high">): string {
@@ -92,7 +87,7 @@ function starBtn(e: CatalogEntry): string {
 }
 
 function rowHtml(e: CatalogEntry): string {
-  const sub = [e.composer ? `<span class="cmp">${esc(e.composer)}</span>` : "", rangeHtml(e), diffDots(e.difficulty)].filter(Boolean).join("");
+  const sub = [e.composer ? `<span class="cmp">${esc(e.composer)}</span>` : "", rangeHtml(e)].filter(Boolean).join("");
   return (
     `<li class="songrow${e.song ? "" : " broken"}" data-song="${esc(e.id)}">` +
     `<a href="#/lied/${encodeURIComponent(e.id)}"><span class="st">${esc(e.title)}${e.own ? `<span class="own">eigen</span>` : ""}</span>` +
@@ -105,7 +100,6 @@ function tileHtml(e: CatalogEntry): string {
   return (
     `<li class="tile" data-song="${esc(e.id)}"><a href="#/lied/${encodeURIComponent(e.id)}">` +
     `<span class="tt">${esc(e.title)}</span>` +
-    `<span class="tm">${e.composer ? esc(e.composer) : "&nbsp;"}</span>` +
     `</a></li>`
   );
 }
@@ -149,9 +143,14 @@ export const libraryView: View = (root, ctx) => {
     <h2 id="h-all">Alle Lieder <span class="cnt" data-testid="count"></span></h2>
     <div class="tools">
       <label class="search">${ICON_SEARCH}<input type="search" placeholder="Titel oder Komponist" aria-label="Lieder suchen" data-testid="search" value="${esc(st.filter.query)}" autocomplete="off" spellcheck="false"></label>
-      <button class="toolbtn" data-act="filters" aria-expanded="${st.filtersOpen}" aria-controls="filters">${ICON_FILTER}<span>Filter</span><b class="fcount" data-testid="filter-count"></b></button>
+      <button class="toolbtn" data-act="filters" aria-expanded="${st.panel === "filters"}" aria-controls="filters" aria-label="Filter" title="Filter">${ICON_FILTER}<b class="fcount" data-testid="filter-count"></b></button>
+      <button class="toolbtn" data-act="sort" aria-expanded="${st.panel === "sort"}" aria-controls="sortpanel" aria-label="Sortieren" title="Sortieren">${ICON_SORT}</button>
     </div>
-    <div class="filters" id="filters"${st.filtersOpen ? "" : " hidden"}>
+    <div class="panel sortpanel" id="sortpanel"${st.panel === "sort" ? "" : " hidden"}>
+      <p class="flab">Sortieren nach</p>
+      <div class="chips" role="radiogroup" aria-label="Sortieren nach" data-testid="sort">${SORTS.map((k) => `<button class="chip" role="radio" data-sort="${k}" aria-checked="${k === st.sort}">${SORT_LABEL[k]}</button>`).join("")}</div>
+    </div>
+    <div class="panel filters" id="filters"${st.panel === "filters" ? "" : " hidden"}>
       <div class="chips" role="group" aria-label="Favoriten">${chip("favs", "1", "nur Favoriten", st.filter.favs)}</div>
       <p class="flab">Rubrik</p>
       <div class="chips" role="group" aria-label="Rubrik">${GENRES.map((g) => chip("genres", g, GENRE_LABEL[g], st.filter.genres.includes(g))).join("")}</div>
@@ -161,7 +160,6 @@ export const libraryView: View = (root, ctx) => {
       <div class="chips" role="group" aria-label="Tempo">${TEMPO_CLASSES.map((t) => chip("tempos", t, t, st.filter.tempos.includes(t))).join("")}</div>
       <button class="textbtn" data-act="reset-filters">Filter zurücksetzen</button>
     </div>
-    <label class="sortrow"><span>Sortieren nach</span><select data-testid="sort">${SORTS.map((k) => `<option value="${k}"${k === st.sort ? " selected" : ""}>${SORT_LABEL[k]}</option>`).join("")}</select></label>
     <div class="listbox" data-testid="songlist"></div>
     <a class="addrow" href="#/lied-hinzufuegen" data-testid="add-song">${ICON_PLUS}<span>Lied hinzufügen</span></a>
     <p class="help addhelp">Aus einer ABC- oder MusicXML-Datei. Noten auf Papier kannst du mit einer Notenerkennungs-App (z. B. Andromr) fotografieren und als MusicXML hierher übernehmen.</p>
@@ -200,21 +198,33 @@ export const libraryView: View = (root, ctx) => {
     if (e.key === "Enter") search.blur();
   });
 
-  main.querySelector<HTMLSelectElement>("select")!.addEventListener("change", (e) => {
-    st.sort = (e.target as HTMLSelectElement).value as SortKey;
-    saveState(st);
-    drawList();
-  });
-
-  filterBtn.addEventListener("click", () => {
-    st.filtersOpen = !st.filtersOpen;
-    filtersEl.hidden = !st.filtersOpen;
-    filterBtn.setAttribute("aria-expanded", String(st.filtersOpen));
-  });
+  const sortBtn = main.querySelector('[data-act="sort"]') as HTMLButtonElement;
+  const sortEl = main.querySelector(".sortpanel") as HTMLElement;
+  /** Filter- und Sortierfeld: höchstens eins offen */
+  const showPanel = (p: ListState["panel"]) => {
+    st.panel = p;
+    filtersEl.hidden = p !== "filters";
+    sortEl.hidden = p !== "sort";
+    filterBtn.setAttribute("aria-expanded", String(p === "filters"));
+    sortBtn.setAttribute("aria-expanded", String(p === "sort"));
+  };
+  filterBtn.addEventListener("click", () => showPanel(st.panel === "filters" ? null : "filters"));
+  sortBtn.addEventListener("click", () => showPanel(st.panel === "sort" ? null : "sort"));
+  sortEl.querySelectorAll<HTMLButtonElement>("[data-sort]").forEach((b) =>
+    b.addEventListener("click", () => {
+      st.sort = b.dataset.sort as SortKey;
+      saveState(st);
+      sortEl.querySelectorAll("[data-sort]").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+      sortBtn.classList.toggle("active", st.sort !== "name");
+      drawList();
+      showPanel(null);
+    }),
+  );
+  sortBtn.classList.toggle("active", st.sort !== "name");
 
   main.addEventListener("click", (e) => {
     const t = e.target as Element;
-    const chipEl = t.closest?.("button.chip") as HTMLButtonElement | null;
+    const chipEl = t.closest?.("button.chip[data-chip]") as HTMLButtonElement | null;
     if (chipEl) {
       const g = chipEl.dataset.chip!;
       const v = chipEl.dataset.v!;

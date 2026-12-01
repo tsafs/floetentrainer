@@ -929,19 +929,72 @@ ul.songs li + li {
   font-size: 1.5rem;
 }
 .songhead .meta {
-  font-size: 0.95rem;
+  display: flex;
+  gap: 0 5px;
+  min-width: 0;
+  font-size: 0.9rem;
   color: var(--soft);
   font-style: italic;
+  white-space: nowrap;
+}
+.songhead .meta .cmp {
+  flex: 0 1 auto;
+  min-width: 2.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.songhead .meta .rest {
+  flex: none;
+}
+.songhead .ttl {
+  min-width: 0;
+}
+/* Leiste über den Noten: Hinweise (ⓘ) links, Notengröße rechts */
+.scoretools {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -6px -8px -4px;
+}
+.iconbtn.sm {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  color: var(--soft);
+}
+.iconbtn.sm svg {
+  stroke: currentColor;
+  fill: currentColor;
+}
+.iconbtn.sm svg [fill="none"] {
+  fill: none;
+}
+.iconbtn.sm:disabled {
+  opacity: 0.3;
+}
+.scoretools .zoom {
+  display: flex;
 }
 .songpage .hint {
-  margin-top: -4px;
-  font-size: 0.92rem;
+  position: absolute;
+  z-index: 7;
+  top: 38px;
+  left: 8px;
+  right: 8px;
+  padding: 10px 14px;
+  background: var(--btn);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(30, 20, 10, 0.14);
+  font-size: 0.95rem;
   font-style: italic;
-  color: var(--soft);
-  line-height: 1.3;
-  transition: opacity 0.2s;
+  color: var(--ink);
+  line-height: 1.35;
+  animation: grip-in 0.14s ease-out;
 }
-.songpage .hint.gone {
+.songpage .hint[hidden] {
   display: none;
 }
 .scorebox {
@@ -1024,11 +1077,9 @@ ul.songs li + li {
 }
 .prow {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-areas:
-    "play info"
-    "play tempo";
-  column-gap: 14px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "play info tempo";
+  column-gap: 12px;
   align-items: center;
 }
 .prow2 {
@@ -1081,6 +1132,30 @@ ul.songs li + li {
 }
 .tog:disabled {
   opacity: 0.35;
+}
+.pilltog {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  padding: 0 12px 0 8px;
+  border-radius: 22px;
+  border: 1.2px solid var(--line);
+  color: var(--soft);
+  font-size: 0.95rem;
+  flex: none;
+}
+.pilltog svg {
+  stroke: currentColor;
+  fill: none;
+}
+.pilltog[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+.pilltog[hidden] {
+  display: none;
 }
 .tog[hidden] {
   display: none;
@@ -1152,61 +1227,40 @@ ul.songs li + li {
 }
 .tempo {
   grid-area: tempo;
-  display: grid;
-  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
-.tempo .tl {
-  font-size: 0.88rem;
-  font-style: italic;
-  color: var(--soft);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.tstep {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1.2px solid var(--line);
+  font-size: 1.35rem;
+  line-height: 1;
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+}
+.tstep:disabled {
+  opacity: 0.35;
 }
 .tempo output {
-  font-style: normal;
-  color: var(--ink);
+  min-width: 64px;
+  display: grid;
+  justify-items: center;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
+  color: var(--ink);
 }
-.tempo input[type="range"] {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 100%;
-  height: 30px;
-  margin: 0;
-  background: none;
-  touch-action: pan-y;
+.tempo output .tm {
+  font-size: 1.05rem;
+  white-space: nowrap;
 }
-.tempo input[type="range"]::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--track);
-}
-.tempo input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 24px;
-  height: 24px;
-  margin-top: -10px;
-  border-radius: 50%;
-  background: var(--btn);
-  border: 1.5px solid var(--ink);
-}
-.tempo input[type="range"]::-moz-range-track {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--track);
-}
-.tempo input[type="range"]::-moz-range-thumb {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--btn);
-  border: 1.5px solid var(--ink);
-}
-.tempo input[type="range"]:focus-visible {
-  outline: 2px solid var(--mark);
-  outline-offset: 2px;
-  border-radius: 4px;
+.tempo output small {
+  font-size: 0.78rem;
+  color: var(--soft);
+  font-style: italic;
 }
 
 /* Mitlauf: vergangene Zeilen treten zurück */
@@ -1290,7 +1344,7 @@ ul.songs li + li {
   .screen.songpage {
     max-width: none;
     margin: 0;
-    padding: max(6px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 40px max(14px, env(safe-area-inset-left));
+    padding: var(--menu-top) max(14px, env(safe-area-inset-right)) 40px max(14px, env(safe-area-inset-left));
     gap: 6px;
   }
   .songpage .songhead {
@@ -1310,9 +1364,6 @@ ul.songs li + li {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .songpage .hint {
-    display: none;
   }
   .songpage .player {
     display: none;
@@ -1640,33 +1691,27 @@ input:focus-visible + svg.ck {
 }
 ul.tiles {
   list-style: none;
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(46%, 170px), 1fr));
-  gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .tile a {
-  display: grid;
-  align-content: space-between;
-  gap: 6px;
-  min-height: 84px;
-  height: 100%;
-  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 0 14px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 20px;
   background: var(--btn);
   color: var(--ink);
   text-decoration: none;
 }
 .tile .tt {
-  font-size: 1.12rem;
+  font-size: 1rem;
   line-height: 1.2;
-}
-.tile .tm {
-  font-size: 0.85rem;
-  color: var(--soft);
-  font-style: italic;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1674,7 +1719,7 @@ ul.tiles {
 .tools {
   display: flex;
   gap: 8px;
-  margin: 4px 0 8px;
+  margin: 4px 0 6px;
 }
 .library section > * {
   min-width: 0;
@@ -1685,7 +1730,7 @@ ul.tiles {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 46px;
+  min-height: 44px;
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 23px;
@@ -1712,15 +1757,15 @@ ul.tiles {
   border-color: var(--ink);
 }
 .toolbtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 46px;
-  padding: 0 14px;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  flex: none;
   border: 1px solid var(--line);
-  border-radius: 23px;
+  border-radius: 22px;
   color: var(--ink);
-  font-size: 1rem;
 }
 .toolbtn.active {
   border-color: var(--ink);
@@ -1729,6 +1774,9 @@ ul.tiles {
   display: none;
 }
 .fcount {
+  position: absolute;
+  top: -4px;
+  right: -4px;
   min-width: 20px;
   height: 20px;
   border-radius: 10px;
@@ -1743,9 +1791,6 @@ ul.tiles {
 .filters {
   display: grid;
   gap: 4px;
-  padding: 4px 0 10px;
-  border-bottom: 1px solid var(--track);
-  margin-bottom: 6px;
 }
 .flab {
   font-size: 0.88rem;
@@ -1776,26 +1821,6 @@ ul.tiles {
   justify-self: start;
   margin-top: 4px;
 }
-.sortrow {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  font-size: 0.92rem;
-  color: var(--soft);
-  font-style: italic;
-}
-.sortrow select {
-  min-height: 40px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--btn);
-  color: var(--ink);
-  font: inherit;
-  font-style: normal;
-  font-size: 1rem;
-}
 .grouph {
   margin: 16px 0 2px;
   font-size: 1.02rem;
@@ -1811,20 +1836,25 @@ ul.tiles {
   display: flex;
   align-items: center;
   gap: 4px;
+  min-height: 0;
+  padding: 0;
+}
+.songrow .sm {
+  line-height: 1.3;
 }
 .songrow > a {
   flex: 1;
   min-width: 0;
   display: grid;
-  gap: 2px;
-  min-height: 58px;
-  padding: 9px 0 10px;
+  gap: 0;
+  min-height: 48px;
+  padding: 6px 0 7px;
   align-content: center;
   color: inherit;
   text-decoration: none;
 }
 .songrow .st {
-  font-size: 1.15rem;
+  font-size: 1.07rem;
   line-height: 1.2;
 }
 .songrow .own {
@@ -1857,19 +1887,6 @@ ul.tiles {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.dots {
-  display: inline-flex;
-  gap: 3px;
-}
-.dots i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  border: 1px solid var(--soft);
-}
-.dots i.on {
-  background: var(--soft);
 }
 .favbtn {
   width: 44px;
@@ -1933,6 +1950,28 @@ ul.tiles {
   display: grid;
   gap: 10px;
   margin-bottom: 10px;
+}
+
+/* Liederbuch: Abschnitte mit mehr Luft dazwischen, Filter- und Sortierfeld */
+.library > section + section {
+  margin-top: 22px;
+}
+.library h2 {
+  margin-bottom: 2px;
+}
+.library .panel {
+  padding: 2px 0 12px;
+  border-bottom: 1px solid var(--track);
+  margin-bottom: 4px;
+}
+.chip[role="radio"][aria-checked="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--paper);
+}
+.songrow .favbtn {
+  width: 40px;
+  height: 40px;
 }
 .listbox.by-composer .songrow .cmp {
   display: none;

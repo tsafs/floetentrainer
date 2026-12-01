@@ -42,7 +42,10 @@ export const LYRIC_PX_MIN = 16;
  */
 export function metricsFor(width: number, sp?: number): Metrics {
   const s = sp ?? Math.min(SP_MAX, Math.max(SP_MIN, width / 44));
-  return { sp: s, lyr: Math.max(LYRIC_PX_MIN, 2.1 * s) / s, small: Math.max(11, 1.45 * s) / s };
+  // Mit fest gewählter Größe (Notengröße auf der Liedseite) darf der Liedtext mit kleiner werden, aber nicht
+  // unter 12 px, damit er lesbar bleibt
+  const lyrMin = sp === undefined ? LYRIC_PX_MIN : Math.max(12, Math.min(LYRIC_PX_MIN, 2.1 * s));
+  return { sp: s, lyr: Math.max(lyrMin, 2.1 * s) / s, small: Math.max(sp === undefined ? 11 : 9.5, 1.45 * s) / s };
 }
 
 // ---------------------------------------------------------------- Textbreiten (EB Garamond)

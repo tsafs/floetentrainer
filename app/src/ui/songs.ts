@@ -20,12 +20,13 @@ import { midiNameHtml, nameHtml } from "../music/names";
 import { chartNoteByMidi } from "../music/notes";
 import { heftComposer } from "../songs/catalog";
 import { renderScore, type Score } from "../songs/engrave";
+import { metricsFor } from "../songs/layout";
 import { songById } from "../songs/library";
-import type { NoteEvent, Song, TimeSig } from "../songs/model";
+import type { NoteEvent, Song } from "../songs/model";
 import { ownEntryById } from "../songs/own";
 import { baseTempo, clampPercent, secPerQuarter, TEMPO_MAX, TEMPO_MIN } from "../songs/tempo";
 import { buildTimeline, fromBarTimeline, sectionTimeline, type Timeline } from "../songs/timeline";
-import { isFav, markRecent, toggleFav, type Sound } from "../store/data";
+import { isFav, markRecent, toggleFav, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, type Sound } from "../store/data";
 import { esc, ICON_BACK, menuSlot, type View } from "./common";
 import { brokenSongPage, mountOwnBox } from "./own-songs";
 import { Playhead } from "./playhead";
@@ -34,6 +35,8 @@ import { Playhead } from "./playhead";
 const TAP_SLOP = 10;
 /** nach eigenem Scrollen so lange (ms) nicht mitscrollen */
 const USER_SCROLL_PAUSE_MS = 4000;
+/** Tempo: Schritt der Knöpfe − und + (Prozent des Grundtempos) */
+export const TEMPO_STEP = 5;
 /** Tempo steigern: Schritt je Durchgang und Ziel (Prozent des Grundtempos) */
 export const RAMP_STEP = 5;
 export const RAMP_TARGET = 100;
@@ -43,11 +46,6 @@ const FOLLOW_AT = 0.28;
 const FLOAT_HIDE_MS = 2500;
 
 // ---------------------------------------------------------------- kleine Bausteine
-
-/** Taktart wie „3/4-Takt“ in schlichten Ziffern (ein Garamond-Bruch sähe aus wie „¼“) */
-export function timeHtml(t: TimeSig): string {
-  return `<span class="ts">${t.num}/${t.den}-Takt</span>`;
-}
 
 /** Notenzeichen für die Tempoangabe (♩, ♩. , 𝅗𝅥, ♪) aus Bravura, als kleines Inline-SVG */
 export function beatMarkSvg(beat: number): string {
@@ -84,6 +82,9 @@ const ICON_NOTE = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="
 const ICON_MUTE = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 9h3.3L11 5.2v13.6L6.8 15H3.5z" fill="none" stroke-width="1.4" stroke-linejoin="round"/><path d="M15 9.5l5 5M20 9.5l-5 5" fill="none" stroke-width="1.4" stroke-linecap="round"/></svg>`;
 const ICON_LOOP = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5V11a4 4 0 0 1 4-4h9.5M15.6 4.2 18.5 7l-2.9 2.8M19 11.5V13a4 4 0 0 1-4 4H5.5M8.4 19.8 5.5 17l2.9-2.8" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const ICON_RAMP = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18.5h16" fill="none" stroke-width="1.3" stroke-linecap="round"/><path d="M5 16l4.5-3.5 3.5 2 6-6.5M15 8h4v4" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON_INFO = `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.6" fill="none" stroke-width="1.4"/><path d="M10 9v5" fill="none" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="6.3" r="1.05" stroke="none"/></svg>`;
+const ICON_ZOOM_OUT = `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.6" cy="8.6" r="5.6" fill="none" stroke-width="1.4"/><path d="M12.8 12.8l4.4 4.4M6 8.6h5.2" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const ICON_ZOOM_IN = `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.6" cy="8.6" r="5.6" fill="none" stroke-width="1.4"/><path d="M12.8 12.8l4.4 4.4M6 8.6h5.2M8.6 6v5.2" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 const ICON_STAR = `<svg class="star" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 2.6l2.55 5.36 5.86.74-4.3 4.05 1.1 5.8L11 15.73l-5.2 2.82 1.1-5.8-4.3-4.05 5.86-.74z" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
 
 const SOUND_OPTS: { v: Sound; label: string; icon: string }[] = [
@@ -147,7 +148,7 @@ export const songView: View = (root, ctx) => {
   const prefs = ctx.data.songs[song.id] ?? {};
   let percent = clampPercent(prefs.tempo ?? 100);
   let sound: Sound = ctx.data.settings.sound;
-  let metronome = ctx.data.settings.metronome;
+  let zoom = ctx.data.settings.zoom;
   const composer = ownEntry ? (song.composer ?? "") : heftComposer(song.id);
 
   root.innerHTML = `
@@ -156,12 +157,19 @@ export const songView: View = (root, ctx) => {
     <a class="iconbtn" href="#/" aria-label="Zurück">${ICON_BACK}</a>
     <div class="ttl">
       <h1>${esc(song.title)}</h1>
-      <p class="meta">${composer ? `<span class="cmp">${esc(composer)}</span> · ` : ""}${song.subtitle ? `${esc(song.subtitle)} · ` : ""}${esc(song.keyName)} · ${timeHtml(song.time)} · <span class="nb">${tempoMark(song, 100)}</span></p>
+      <p class="meta">${composer ? `<span class="cmp" title="${composer === "Volksweise" ? "Volksweise: überlieferte Melodie, Komponist unbekannt" : esc(composer)}">${esc(composer)}</span><span class="sep">·</span>` : ""}<span class="rest">${song.subtitle ? `${esc(song.subtitle)} · ` : ""}${esc(song.keyName)} · <span class="ts">${song.time.num}/${song.time.den}</span> · ${tempoMark(song, 100)}</span></p>
     </div>
     <button class="iconbtn favbtn" data-act="fav" aria-pressed="${isFav(ctx.data, song.id)}" aria-label="Favorit">${ICON_STAR}</button>
     ${menuSlot()}
   </header>
-  <p class="hint" data-testid="hint"></p>
+  <div class="scoretools">
+    <button class="iconbtn sm" data-act="info" aria-label="Hinweise zur Bedienung" aria-expanded="false" title="Hinweise">${ICON_INFO}</button>
+    <p class="hint" data-testid="hint" role="status" hidden></p>
+    <div class="zoom" role="group" aria-label="Notengröße">
+      <button class="iconbtn sm" data-act="smaller" aria-label="Noten kleiner" title="Noten kleiner">${ICON_ZOOM_OUT}</button>
+      <button class="iconbtn sm" data-act="bigger" aria-label="Noten größer" title="Noten größer">${ICON_ZOOM_IN}</button>
+    </div>
+  </div>
   <div class="scorebox" data-testid="score"></div>
   ${stanzasHtml(song)}
   ${song.credit ? `<p class="credit">${esc(song.credit)}</p>` : ""}
@@ -175,18 +183,18 @@ export const songView: View = (root, ctx) => {
         <span class="pcount" data-testid="count" hidden></span>
         <span class="pstat" data-testid="status" aria-live="polite"></span>
       </div>
-      <label class="tempo">
-        <span class="tl">Tempo <output data-testid="tempo">${percent} % · ${tempoMark(song, percent)}</output></span>
-        <input type="range" min="${TEMPO_MIN}" max="${TEMPO_MAX}" step="5" value="${percent}" aria-label="Tempo in Prozent des Grundtempos" data-testid="tempo-range">
-      </label>
+      <div class="tempo" role="group" aria-label="Tempo">
+        <button class="tstep" data-act="slower" aria-label="Langsamer">−</button>
+        <output data-testid="tempo" aria-live="polite"></output>
+        <button class="tstep" data-act="faster" aria-label="Schneller">+</button>
+      </div>
     </div>
     <div class="prow2">
       <div class="seg sound" role="group" aria-label="Klang">${SOUND_OPTS.map(
         (o) => `<button data-sound="${o.v}" aria-pressed="${sound === o.v}" title="${o.label}">${o.icon}<span>${o.label}</span></button>`,
       ).join("")}</div>
-      <button class="tog metro" data-act="metro" aria-pressed="${metronome}" title="Metronom zur Melodie" aria-label="Metronom zur Melodie">${ICON_METRO}</button>
-      <button class="tog" data-act="loop" aria-pressed="false" title="Stelle wiederholen" aria-label="Stelle wiederholen">${ICON_LOOP}</button>
-      <button class="tog" data-act="ramp" aria-pressed="false" title="Schneller werden" aria-label="Bei jedem Durchgang schneller werden" disabled>${ICON_RAMP}</button>
+      <button class="tog" data-act="loop" aria-pressed="false" title="Wiederholen" aria-label="Wiederholen">${ICON_LOOP}</button>
+      <button class="pilltog" data-act="ramp" aria-pressed="false" title="Bei jedem Durchgang 5 % schneller, bis 100 %" aria-label="Bei jedem Durchgang schneller werden" hidden>${ICON_RAMP}<span>schneller</span></button>
     </div>
   </div>
   <div class="floatctl" aria-label="Bedienung (Lesemodus)">
@@ -203,11 +211,10 @@ export const songView: View = (root, ctx) => {
   const playBtn = main.querySelector('[data-act="play"]') as HTMLButtonElement;
   const fplayBtn = main.querySelector('[data-act="fplay"]') as HTMLButtonElement;
   const floatCtl = main.querySelector(".floatctl") as HTMLElement;
-  const metroBtn = main.querySelector('[data-act="metro"]') as HTMLButtonElement;
   const loopBtn = main.querySelector('[data-act="loop"]') as HTMLButtonElement;
   const rampBtn = main.querySelector('[data-act="ramp"]') as HTMLButtonElement;
-  const range = main.querySelector('input[type="range"]') as HTMLInputElement;
-  const tempoOut = main.querySelector("output") as HTMLOutputElement;
+  const tempoOut = main.querySelector(".tempo output") as HTMLOutputElement;
+  const infoBtn = main.querySelector('[data-act="info"]') as HTMLButtonElement;
   const gripCard = main.querySelector(".gripcard") as HTMLElement;
 
   // ------------------------------------------------------------ Zustand
@@ -238,8 +245,9 @@ export const songView: View = (root, ctx) => {
     const w = Math.floor(box.clientWidth);
     if (w <= 0 || w === width) return;
     width = w;
-    // Querformat: etwas größere Noten, die Breite ist da
-    score = renderScore(song, landscape() ? { width: w, sp: Math.min(11, Math.max(8, Math.round(window.innerHeight / 34))) } : { width: w });
+    // Notengröße: Grundgröße nach Breite (quer nach Höhe, da ist Breite genug), mal der gewählten Größe
+    const base = landscape() ? Math.min(11, Math.max(8, Math.round(window.innerHeight / 34))) : metricsFor(w).sp;
+    score = renderScore(song, { width: w, sp: (base * zoom) / 100 });
     box.replaceChildren(score.el);
     playhead.attach(box, score);
     for (const i of cur) score.noteEl(i)?.classList.add("cur");
@@ -277,17 +285,35 @@ export const songView: View = (root, ctx) => {
     pname.innerHTML = n ? nameHtml(n.pitch.id) : "";
   };
 
-  const updateHint = () => {
-    let text: string;
+  /** Hinweistext je nach Lage (erscheint nur auf Wunsch über ⓘ oder kurz nach einem Wechsel beim Wiederholen) */
+  const hintText = () => {
     if (looping) {
-      text = !section
-        ? "Tippe den ersten Takt der Stelle an, dann den letzten."
+      return !section
+        ? "Das ganze Lied wird wiederholt. Für eine Stelle: ersten Takt antippen, dann den letzten. „schneller“: bei jedem Durchgang 5 % schneller, bis 100 %."
         : extendable
           ? "Tippe den letzten Takt der Stelle an – oder starte gleich mit diesem einen Takt."
           : `Takt ${section.from + 1}${section.to > section.from ? `–${section.to + 1}` : ""} wird wiederholt. Ein neuer Tipp wählt eine neue Stelle.`;
-    } else text = "Tippe einen Takt an, um ab dort zu spielen. Tippe auf eine Note, um ihren Griff zu sehen.";
-    hint.textContent = text;
+    }
+    return "Takt antippen: ab dort spielen (mit Einzählen). Note antippen: Griff sehen. Unten: Klang (Melodie, Metronom, still), Tempo und Wiederholen.";
   };
+  let hintTimer = 0;
+  /** Hinweis für ein paar Sekunden zeigen */
+  const flashHint = (ms = 7000) => {
+    hint.textContent = hintText();
+    hint.hidden = false;
+    infoBtn.setAttribute("aria-expanded", "true");
+    window.clearTimeout(hintTimer);
+    hintTimer = window.setTimeout(hideHint, ms);
+  };
+  function hideHint() {
+    window.clearTimeout(hintTimer);
+    hint.hidden = true;
+    infoBtn.setAttribute("aria-expanded", "false");
+  }
+  const updateHint = () => {
+    if (!hint.hidden) hint.textContent = hintText();
+  };
+  infoBtn.addEventListener("click", () => (hint.hidden ? flashHint() : hideHint()));
 
   const updateStatus = () => {
     const parts: string[] = [];
@@ -310,8 +336,9 @@ export const songView: View = (root, ctx) => {
   };
 
   const showTempo = () => {
-    tempoOut.innerHTML = `${percent} % · ${tempoMark(song, percent)}`;
-    range.value = String(percent);
+    tempoOut.innerHTML = `<span class="tm">${tempoMark(song, percent)}</span><small>${percent} %</small>`;
+    (main.querySelector('[data-act="slower"]') as HTMLButtonElement).disabled = percent <= TEMPO_MIN;
+    (main.querySelector('[data-act="faster"]') as HTMLButtonElement).disabled = percent >= TEMPO_MAX;
   };
 
   // ------------------------------------------------------------ Mitlauf
@@ -413,10 +440,11 @@ export const songView: View = (root, ctx) => {
   const start = (from: number | null) => {
     if (playingTl) songPlayer.stop();
     hideGrip();
-    const loop = looping && !!section;
-    const tl = loop ? sectionTimeline(song, section!.from, section!.to) : from == null ? full : fromBarTimeline(song, from);
+    // Wiederholen ohne gewählte Stelle: das ganze Lied in Schleife
+    const loop = looping;
+    const tl = looping ? (section ? sectionTimeline(song, section.from, section.to) : full) : from == null ? full : fromBarTimeline(song, from);
     playingTl = tl;
-    fromBar = loop ? section!.from : from;
+    fromBar = looping ? (section?.from ?? null) : from;
     lastPos = null;
     lastPass = 0;
     followedSys = -1;
@@ -429,7 +457,7 @@ export const songView: View = (root, ctx) => {
       secPerQuarter: secPerQuarter(song, percent),
       countIn: true,
       loop,
-      metronome: sound === "click" || (sound === "melody" && metronome),
+      metronome: sound === "click",
       melody: sound === "melody",
       onPosition,
       onFrame: (p) => {
@@ -451,7 +479,6 @@ export const songView: View = (root, ctx) => {
   // ------------------------------------------------------------ Klang, Metronom, Wiederholen
   const applySound = () => {
     main.querySelectorAll<HTMLButtonElement>("[data-sound]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.sound === sound)));
-    metroBtn.hidden = sound !== "melody";
   };
   main.querySelectorAll<HTMLButtonElement>("[data-sound]").forEach((b) =>
     b.addEventListener("click", () => {
@@ -470,18 +497,10 @@ export const songView: View = (root, ctx) => {
   );
   applySound();
 
-  metroBtn.addEventListener("click", () => {
-    metronome = !metronome;
-    ctx.data.settings.metronome = metronome;
-    ctx.save();
-    metroBtn.setAttribute("aria-pressed", String(metronome));
-    if (sound === "melody") songPlayer.setMetronome(metronome);
-  });
-
   const setLooping = (on: boolean) => {
     looping = on;
     loopBtn.setAttribute("aria-pressed", String(on));
-    rampBtn.disabled = !on;
+    rampBtn.hidden = !on;
     if (!on) {
       section = null;
       extendable = false;
@@ -491,7 +510,8 @@ export const songView: View = (root, ctx) => {
     main.classList.toggle("looping", on);
     if (playingTl) stop();
     markBars();
-    updateHint();
+    if (on) flashHint(9000);
+    else hideHint();
   };
   loopBtn.addEventListener("click", () => setLooping(!looping));
   rampBtn.addEventListener("click", () => {
@@ -499,16 +519,37 @@ export const songView: View = (root, ctx) => {
     rampBtn.setAttribute("aria-pressed", String(ramp));
   });
 
-  range.addEventListener("input", () => {
-    percent = clampPercent(Number(range.value));
+  const stepTempo = (dir: number) => {
+    percent = clampPercent(percent + dir * TEMPO_STEP);
     showTempo();
     if (playingTl) songPlayer.setTempo(secPerQuarter(song, percent));
-  });
-  range.addEventListener("change", () => {
     const p = (ctx.data.songs[song.id] ??= {});
     p.tempo = percent;
     ctx.save();
-  });
+  };
+  main.querySelector('[data-act="slower"]')!.addEventListener("click", () => stepTempo(-1));
+  main.querySelector('[data-act="faster"]')!.addEventListener("click", () => stepTempo(1));
+
+  // ------------------------------------------------------------ Notengröße
+  const setZoom = (dir: number) => {
+    const z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom + dir * ZOOM_STEP));
+    if (z === zoom) return;
+    zoom = z;
+    ctx.data.settings.zoom = z;
+    ctx.save();
+    showZoom();
+    width = 0;
+    draw();
+  };
+  const showZoom = () => {
+    (main.querySelector('[data-act="smaller"]') as HTMLButtonElement).disabled = zoom <= ZOOM_MIN;
+    (main.querySelector('[data-act="bigger"]') as HTMLButtonElement).disabled = zoom >= ZOOM_MAX;
+    main.dataset.zoom = String(zoom);
+  };
+  main.querySelector('[data-act="smaller"]')!.addEventListener("click", () => setZoom(-1));
+  main.querySelector('[data-act="bigger"]')!.addEventListener("click", () => setZoom(1));
+  showZoom();
+  showTempo();
 
   main.querySelector('[data-act="fav"]')!.addEventListener("click", (e) => {
     const on = toggleFav(ctx.data, song.id);
@@ -584,7 +625,7 @@ export const songView: View = (root, ctx) => {
       }
       if (playingTl) stop();
       markBars();
-      updateHint();
+      flashHint();
       return;
     }
     // ab hier, immer mit Einzählen (auch während des Spielens)
@@ -683,6 +724,7 @@ export const songView: View = (root, ctx) => {
   return () => {
     stop();
     hideGrip();
+    hideHint();
     press = null;
     ro.disconnect();
     window.clearTimeout(floatTimer);

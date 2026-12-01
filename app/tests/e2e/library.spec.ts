@@ -15,11 +15,10 @@ test("leeres Liederbuch: Hinweis bei den Favoriten, alle Heft-Lieder alphabetisc
   expect(t.length).toBe(38);
   expect(t[0]).toBe("ABC, die Katze lief im Schnee");
   await expect(page.getByTestId("count")).toHaveText("38");
-  // jede Zeile zeigt Komponist, Umfang und Schwierigkeit
+  // jede Zeile zeigt Komponist und Tonumfang
   const jb = list(page).locator('li[data-song="jingle-bells"]');
   await expect(jb).toContainText("James Lord Pierpont");
   await expect(jb.locator(".rng")).toHaveText("d1–e2");
-  await expect(jb.locator(".dots")).toHaveAttribute("aria-label", /Schwierigkeit/);
 });
 
 test("Stern in der Liste: Favorit erscheint oben als Kachel, wieder abwählbar; Scrollstand bleibt", async ({ page }) => {
@@ -57,7 +56,7 @@ test("Filter: Rubrik und Stimmung kombiniert; Anzahl am Knopf; bleiben nach Neul
   await page.goto("./");
   const filters = page.locator(".filters");
   await expect(filters).toBeHidden();
-  await page.getByRole("button", { name: "Filter" }).click();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   await expect(filters).toBeVisible();
   await filters.getByRole("button", { name: "Weihnachten" }).click();
   await filters.getByRole("button", { name: "fröhlich" }).click();
@@ -71,26 +70,39 @@ test("Filter: Rubrik und Stimmung kombiniert; Anzahl am Knopf; bleiben nach Neul
   await page.reload();
   expect(await rowTitles(page)).toEqual(["Jingle Bells"]);
   await expect(page.getByTestId("filter-count")).toHaveText("3");
-  await page.getByRole("button", { name: "Filter" }).click();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("button", { name: "Filter zurücksetzen" }).click();
   await expect(page.getByTestId("filter-count")).toHaveText("");
   expect((await rowTitles(page)).length).toBe(38);
 });
 
-test("Sortierung: Komponist und Rubrik gruppieren, Schwierigkeit in drei Gruppen; die Wahl bleibt", async ({ page }) => {
+test("Sortieren: eigenes Feld neben Suche und Filter; Komponist und Rubrik gruppieren; die Wahl bleibt", async ({ page }) => {
   await seed(page, emptyData());
   await page.goto("./");
-  const sort = page.getByTestId("sort");
-  await sort.selectOption("composer");
+  // Suche, Filter und Sortieren in einer Zeile
+  const y = async (l: import("@playwright/test").Locator) => Math.round((await l.boundingBox())!.y);
+  const sortBtn = page.getByRole("button", { name: "Sortieren" });
+  expect(await y(sortBtn)).toBe(await y(page.getByRole("button", { name: "Filter", exact: true })));
+  expect(Math.abs((await y(sortBtn)) - (await y(page.getByTestId("search"))))).toBeLessThan(10);
+  const radios = page.getByTestId("sort").getByRole("radio");
+  await expect(radios.first()).toBeHidden();
+  await sortBtn.click();
+  await expect(radios).toHaveText(["Name", "Komponist", "Rubrik", "Tonumfang"]);
+  await page.getByTestId("sort").getByRole("radio", { name: "Komponist" }).click();
+  await expect(radios.first()).toBeHidden(); // Feld schließt nach der Wahl
   await expect(list(page).locator(".grouph").first()).toContainText("Thoinot Arbeau");
   // in der Komponisten-Ansicht steht der Name nicht noch einmal in jeder Zeile
   await expect(list(page).locator("li .cmp").first()).toBeHidden();
-  await sort.selectOption("genre");
+  await sortBtn.click();
+  await page.getByTestId("sort").getByRole("radio", { name: "Rubrik" }).click();
   await expect(list(page).locator(".grouph").first()).toContainText("Weihnachten");
-  await sort.selectOption("difficulty");
-  await expect(list(page).locator(".grouph")).toHaveText([/Leicht/, /Mittel/, /Anspruchsvoll/]);
   await page.reload();
-  await expect(page.getByTestId("sort")).toHaveValue("difficulty");
+  await sortBtn.click();
+  await expect(page.getByTestId("sort").getByRole("radio", { name: "Rubrik" })).toHaveAttribute("aria-checked", "true");
+  // Filter und Sortieren sind nie gleichzeitig offen
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await expect(radios.first()).toBeHidden();
+  await expect(page.locator(".filters")).toBeVisible();
 });
 
 test("Zurück von einem Lied: an derselben Stelle der Liste", async ({ page }) => {

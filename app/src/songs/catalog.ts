@@ -1,5 +1,5 @@
 // Liederbuch: alle Lieder (Heft und eigene) mit ihren Merkmalen – Komponist, Rubriken, Stimmungen, Tempo,
-// Tonumfang, Schwierigkeit – samt Suche, Filter und Sortierung (docs/app-liederbuch.md).
+// Tonumfang – samt Suche, Filter und Sortierung (docs/app-liederbuch.md).
 // Die Merkmale der Heft-Lieder stehen hier von Hand; eigene Lieder bringen sie in AppData.ownSongs mit.
 
 import type { AppData, Genre, Mood } from "../store/data";
@@ -92,48 +92,6 @@ export function tempoClass(song: Song): TempoClass {
   return "schnell";
 }
 
-/**
- * Töne, die Anfängerinnen schwerer fallen: Gabelgriffe und halbe Löcher (Halbtöne außer b¹), das tiefe c¹
- * und die Töne mit halb geöffnetem Daumen ab e².
- */
-function hardNote(midi: number): boolean {
-  if (midi >= 76) return true; // ab e²
-  if (midi === 60) return true; // c¹
-  const pc = midi % 12;
-  return [1, 3, 5, 6, 8].includes(pc); // cis/des, es, f, fis, gis
-}
-
-/**
- * Schwierigkeit 1–3 aus Tonumfang, schweren Tönen, Rhythmus, Länge und Tempo. Eine grobe Orientierung,
- * die beim Sortieren hilft – keine Wertung.
- */
-export function difficulty(song: Song): 1 | 2 | 3 {
-  if (!song.notes.length) return 1;
-  let score = 0;
-  const span = song.range.high.midi - song.range.low.midi;
-  if (span > 12) score += 1;
-  if (span > 17) score += 1;
-  const hard = new Set(song.notes.map((n) => n.pitch.midi).filter(hardNote)).size;
-  if (hard >= 1) score += 0.5;
-  if (hard >= 3) score += 0.5;
-  if (hard >= 5) score += 0.5;
-  const short = song.notes.filter((n) => n.q < 0.5 - 1e-6 || n.tuplet).length / song.notes.length;
-  const eighths = song.notes.filter((n) => n.q < 1 - 1e-6).length / song.notes.length;
-  if (short > 0.05) score += 0.5;
-  if (short > 0.15) score += 0.5;
-  if (eighths > 0.3) score += 0.5;
-  if (song.notes.some((n) => n.dots && n.q < 1)) score += 0.5;
-  if (song.notes.length > 70) score += 0.5;
-  // Töne pro Sekunde beim Grundtempo
-  const q = baseTempo(song).quartersPerMin / 60;
-  const totalQ = song.bars.reduce((s, b) => s + b.length, 0);
-  const nps = (song.notes.length / Math.max(1, totalQ)) * q;
-  if (nps > 2.6) score += 1;
-  if (score < 1.5) return 1;
-  if (score < 3.5) return 2;
-  return 3;
-}
-
 // ---------------------------------------------------------------- Einträge
 
 export interface CatalogEntry {
@@ -148,15 +106,14 @@ export interface CatalogEntry {
   tempo: TempoClass | null;
   low: SongPitch | null;
   high: SongPitch | null;
-  difficulty: 1 | 2 | 3 | null;
   fav: boolean;
 }
 
-const derived = new WeakMap<Song, { tempo: TempoClass; difficulty: 1 | 2 | 3 }>();
+const derived = new WeakMap<Song, { tempo: TempoClass }>();
 function derive(song: Song) {
   let d = derived.get(song);
   if (!d) {
-    d = { tempo: tempoClass(song), difficulty: difficulty(song) };
+    d = { tempo: tempoClass(song) };
     derived.set(song, d);
   }
   return d;
@@ -168,7 +125,7 @@ export function catalog(data: AppData): CatalogEntry[] {
   for (const s of SONGS) {
     const m = HEFT_META[s.id] ?? { composer: "", genres: ["sonstiges"], moods: [] };
     const d = derive(s);
-    out.push({ id: s.id, title: s.title, song: s, own: false, composer: m.composer, genres: m.genres, moods: m.moods, tempo: d.tempo, low: s.range.low, high: s.range.high, difficulty: d.difficulty, fav: !!data.songs[s.id]?.fav });
+    out.push({ id: s.id, title: s.title, song: s, own: false, composer: m.composer, genres: m.genres, moods: m.moods, tempo: d.tempo, low: s.range.low, high: s.range.high, fav: !!data.songs[s.id]?.fav });
   }
   for (const e of ownEntries(data)) {
     const o = e.stored;
@@ -185,7 +142,6 @@ export function catalog(data: AppData): CatalogEntry[] {
       tempo: d?.tempo ?? null,
       low: s?.range.low ?? null,
       high: s?.range.high ?? null,
-      difficulty: d?.difficulty ?? null,
       fav: !!data.songs[o.id]?.fav,
     });
   }
@@ -199,13 +155,12 @@ export function heftComposer(id: string): string {
 
 // ---------------------------------------------------------------- Suche, Filter, Sortierung
 
-export type SortKey = "name" | "composer" | "range" | "difficulty" | "genre";
+export type SortKey = "name" | "composer" | "range" | "genre";
 export const SORT_LABEL: Record<SortKey, string> = {
   name: "Name",
   composer: "Komponist",
   genre: "Rubrik",
-  range: "Umfang",
-  difficulty: "Schwierigkeit",
+  range: "Tonumfang",
 };
 
 export interface ListFilter {
@@ -274,12 +229,6 @@ export function arrange(entries: CatalogEntry[], sort: SortKey): Group[] {
     case "range":
       list.sort((a, b) => spanOf(a) - spanOf(b) || (a.high?.midi ?? 999) - (b.high?.midi ?? 999) || byTitle(a, b));
       return [{ label: "", entries: list }];
-    case "difficulty": {
-      const groups: Group[] = [1, 2, 3].map((d) => ({ label: DIFF_LABEL[d as 1 | 2 | 3], entries: list.filter((e) => e.difficulty === d).sort(byTitle) }));
-      const none = list.filter((e) => e.difficulty === null);
-      if (none.length) groups.push({ label: "Nicht lesbar", entries: none });
-      return groups.filter((g) => g.entries.length);
-    }
     case "composer": {
       const map = new Map<string, CatalogEntry[]>();
       for (const e of list) map.set(e.composer, [...(map.get(e.composer) ?? []), e]);
@@ -293,8 +242,6 @@ export function arrange(entries: CatalogEntry[], sort: SortKey): Group[] {
     }
   }
 }
-
-export const DIFF_LABEL: Record<1 | 2 | 3, string> = { 1: "Leicht", 2: "Mittel", 3: "Anspruchsvoll" };
 
 function spanOf(e: CatalogEntry): number {
   return e.low && e.high ? e.high.midi - e.low.midi : 999;

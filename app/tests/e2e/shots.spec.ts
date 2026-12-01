@@ -47,12 +47,14 @@ for (const size of SIZES) {
     test("Liederbuch", async ({ page }) => {
       await open(page, "");
       await shot(page, "b1-liederbuch");
-      await page.getByRole("button", { name: "Filter" }).click();
+      await page.getByRole("button", { name: "Filter", exact: true }).click();
       await page.locator(".filters").getByRole("button", { name: "fröhlich" }).click();
       await page.locator(".filters").getByRole("button", { name: "schnell" }).click();
       await page.locator(".filters").scrollIntoViewIfNeeded();
       await shot(page, "b2-filter");
-      await page.getByTestId("sort").selectOption("composer");
+      await page.getByRole("button", { name: "Sortieren" }).click();
+      await shot(page, "b4-sortieren");
+      await page.getByTestId("sort").getByRole("radio", { name: "Komponist" }).click();
       await page.getByTestId("songlist").scrollIntoViewIfNeeded();
       await shot(page, "b3-komponist");
     });
@@ -75,7 +77,7 @@ for (const size of SIZES) {
     test("Stelle wiederholen", async ({ page }) => {
       test.skip(size.width > size.height && size.height <= 520, "im Lesemodus keine Leiste");
       await open(page, "#/lied/jingle-bells");
-      await page.getByRole("button", { name: "Stelle wiederholen" }).click();
+      await page.getByRole("button", { name: "Wiederholen", exact: true }).click();
       for (const i of [4, 7]) {
         const r = page.locator(`rect.takt[data-bar="${i}"]`);
         const bb = (await r.boundingBox())!;

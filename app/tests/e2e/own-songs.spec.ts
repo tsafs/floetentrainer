@@ -185,11 +185,7 @@ test("Liedseite eines eigenen Lieds: Vorspielen, Tempo je Lied, Hinweise, Quelle
   await expect(page.locator(".score .cur").first()).toBeVisible();
   await page.getByRole("button", { name: "Stopp" }).click();
   // Tempo je Lied gemerkt
-  await page.getByTestId("tempo-range").evaluate((el: HTMLInputElement) => {
-    el.value = "70";
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  for (let i = 0; i < 6; i++) await page.getByRole("button", { name: "Langsamer", exact: true }).click();
   expect((await stored(page)).songs["abc-greensleeves"].tempo).toBe(70);
   // Löschen: erst Bestätigung in der Seite, Abbrechen lässt alles, wie es ist
   await page.getByRole("button", { name: "Lied löschen" }).click();
@@ -273,7 +269,7 @@ test("MusicXML (.mxl): lesen, einordnen (Komponist aus der Datei, Rubrik, Stimmu
   expect(d.ownSongs[0].source).toContain("<score-partwise");
   await expect(row(page, "xml-test-lied")).toContainText("Johann Muster");
   // per Filter auffindbar
-  await page.getByRole("button", { name: "Filter" }).click();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   await page.locator(".filters").getByRole("button", { name: "Kinderlieder" }).click();
   await expect(row(page, "xml-test-lied")).toBeVisible();
   await page.getByTestId("search").fill("muster");
