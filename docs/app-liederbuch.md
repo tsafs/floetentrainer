@@ -25,8 +25,10 @@ mit Mikrofon. Ziel: Lieder digital sammeln, ansehen, vorspielen lassen und dazu 
 - Oben **Favoriten** (Stern auf der Liedseite und in jeder Zeile) und **zuletzt gespielt** (die letzten drei, ohne Favoriten – die stehen schon oben).
 - Darunter alle Lieder; Suchfeld (Titel, Komponist).
 - **Filter-Chips** (mehrere wählbar, innerhalb einer Gruppe „oder“, zwischen Gruppen „und“):
-  - Rubrik: Weihnachten, Kinderlieder, Jahreszeiten & Natur, Feste & Geburtstag, Volkslieder, Tänze,
-    Alte Musik, Klassik, Folk, Übungen, Sonstiges
+  - Rubrik: Weihnachten, Feste & Geburtstag, Kinderlieder, Wiegen- & Abendlieder, Jahreszeiten & Natur,
+    Volkslieder, Wanderlieder, Märsche, Seemannslieder, Liebeslieder, Kirchenlieder & Choräle, Kanons, Tänze,
+    Alte Musik, Klassik, Folk, Jazz/Swing/Spirituals, Pop & Filmmusik, Übungen, Sonstiges (ein Lied kann in
+    mehreren stehen; neue Rubriken kommen ohne Versionssprung dazu, unbekannte fallen beim Laden weg)
   - Stimmung: fröhlich, ruhig, feierlich, wehmütig
   - Tempo: langsam, mittel, schnell (aus dem Grundtempo)
 - Suche, Filter und Sortieren stehen in einer Zeile; Filter und Sortieren öffnen je ein Feld darunter

@@ -157,11 +157,11 @@ describe("Version 3", () => {
     const d = normalizeData({
       version: 3,
       ownSongs: [
-        { id: "xml-lied", title: "Lied", format: "musicxml", source: "<score-partwise/>", composer: "  Silcher ", genres: ["folk", "unbekannt", "weihnachten", "folk"], moods: ["froehlich", 3] },
+        { id: "xml-lied", title: "Lied", format: "musicxml", source: "<score-partwise/>", composer: "  Silcher ", genres: ["folk", "unbekannt", "marsch", "weihnachten", "folk"], moods: ["froehlich", 3] },
         { id: "kaputte kennung", title: 5, format: "midi", source: ABC },
       ],
     });
-    expect(d.ownSongs[0]).toMatchObject({ id: "xml-lied", format: "musicxml", composer: "Silcher", genres: ["weihnachten", "folk"], moods: ["froehlich"] });
+    expect(d.ownSongs[0]).toMatchObject({ id: "xml-lied", format: "musicxml", composer: "Silcher", genres: ["weihnachten", "marsch", "folk"], moods: ["froehlich"] });
     // unbekanntes Format gilt als ABC, fehlerhafte Kennung wird ersetzt
     expect(d.ownSongs[1]).toMatchObject({ id: "abc-lied-2", title: "", format: "abc", genres: [], moods: [], composer: "" });
   });
