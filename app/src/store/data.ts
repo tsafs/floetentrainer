@@ -26,7 +26,28 @@ export interface Settings {
 }
 
 /** Rubriken der Liederliste (Reihenfolge = Reihenfolge der Filter-Chips) */
-export const GENRES = ["weihnachten", "kinder", "jahreszeiten", "feste", "volkslied", "tanz", "alte-musik", "klassik", "folk", "uebung", "sonstiges"] as const;
+export const GENRES = [
+  "weihnachten",
+  "feste",
+  "kinder",
+  "wiegenlied",
+  "jahreszeiten",
+  "volkslied",
+  "wanderlied",
+  "marsch",
+  "seemann",
+  "liebeslied",
+  "kirche",
+  "kanon",
+  "tanz",
+  "alte-musik",
+  "klassik",
+  "folk",
+  "jazz",
+  "pop-film",
+  "uebung",
+  "sonstiges",
+] as const;
 export type Genre = (typeof GENRES)[number];
 
 /** Stimmungen */
