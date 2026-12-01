@@ -1,6 +1,6 @@
 // Eigene Lieder: Einlesen, Speichern als Quelltext, neu Lesen beim Start, Kennungen, Sicherung.
 import { describe, expect, it } from "vitest";
-import { DataError, defaultData, normalizeData, type OwnSong } from "../../src/store/data";
+import { defaultData, normalizeData, type OwnSong } from "../../src/store/data";
 import { backupJson, loadData, parseBackup, saveData } from "../../src/store/storage";
 import { addOwnSongs, decodeAbc, ownEntries, ownEntryById, readImport, readOwn, removeOwnSong } from "../../src/songs/own";
 import { SONGS } from "../../src/songs/library";
@@ -20,7 +20,10 @@ class MemStorage {
 }
 const mem = () => new MemStorage() as unknown as Storage;
 
-const own = (o: Partial<OwnSong> & { abc: string }): OwnSong => ({ id: "abc-test", title: "Test", number: 1, index: 0, shift: 0, added: 1, ...o });
+const own = (o: Partial<OwnSong> & { abc: string }): OwnSong => {
+  const { abc, ...rest } = o;
+  return { id: "abc-test", title: "", format: "abc", source: abc, number: 1, index: 0, shift: 0, added: 1, composer: "", genres: [], moods: [], ...rest };
+};
 
 describe("Einlesen", () => {
   it("Sammlung: jedes Stück bekommt nur seinen eigenen Quelltext", () => {
@@ -28,31 +31,31 @@ describe("Einlesen", () => {
     expect(r.errors).toEqual([]);
     expect(r.tunes.map((t) => t.tune.title)).toEqual(["Bruder Jakob", "Kuckuck, Kuckuck, ruft’s aus dem Wald", "Greensleeves"]);
     const [jakob, , green] = r.tunes;
-    expect(jakob.abc.startsWith("X:1\nT:Bruder Jakob")).toBe(true);
-    expect(jakob.abc).not.toContain("Kuckuck");
-    expect(jakob.abc).not.toContain("%abc-2.1"); // Dateikopf gehört zu keinem Stück
-    expect(green.abc).toContain("T:Greensleeves");
-    expect(green.abc).not.toContain("Jakob");
+    expect(jakob.source.startsWith("X:1\nT:Bruder Jakob")).toBe(true);
+    expect(jakob.source).not.toContain("Kuckuck");
+    expect(jakob.source).not.toContain("%abc-2.1"); // Dateikopf gehört zu keinem Stück
+    expect(green.source).toContain("T:Greensleeves");
+    expect(green.source).not.toContain("Jakob");
     expect(r.tunes.every((t) => t.index === 0)).toBe(true);
     // der herausgelöste Text ergibt dasselbe Stück
-    const again = readOwn(own({ abc: green.abc, number: 3 }));
+    const again = readOwn(own({ abc: green.source, number: 3 }));
     expect(again.song!.notes.length).toBe(green.tune.song.notes.length);
     expect(again.tune!.omitted).toEqual(green.tune.omitted);
   });
   it("Stück mit Dateikopf (Hänschen klein, X:2 in Zeile 3) und Text ohne X:", () => {
     const h = readImport(abcFile("haenschen-klein.abc")).tunes[0];
-    expect(h.abc.startsWith("X:2")).toBe(true);
+    expect(h.source.startsWith("X:2")).toBe(true);
     const plain = "T:Ohne Nummer\nM:3/4\nL:1/4\nK:F\nF G A | B2 A |\n\nG2 F |]\n";
     const r = readImport(plain);
     expect(r.tunes).toHaveLength(1);
-    expect(r.tunes[0].abc).toBe(plain); // ohne X: bleibt alles beisammen
+    expect(r.tunes[0].source).toBe(plain); // ohne X: bleibt alles beisammen
   });
   it("Felder des Dateikopfs (L:, M:) kommen mit in den Quelltext des Stücks", () => {
     const r = readImport("%abc-2.1\nL:1/4\nM:3/4\n\nX:1\nT:Eins\nK:G\nG A B|c2 B|]\n\nX:2\nT:Zwei\nK:D\nD E F|]\n");
     const [a] = r.tunes;
-    expect(a.abc).toBe("L:1/4\nM:3/4\nX:1\nT:Eins\nK:G\nG A B|c2 B|]\n");
-    expect(a.abc).not.toContain("Zwei");
-    const again = readOwn(own({ abc: a.abc, number: 1 }));
+    expect(a.source).toBe("L:1/4\nM:3/4\nX:1\nT:Eins\nK:G\nG A B|c2 B|]\n");
+    expect(a.source).not.toContain("Zwei");
+    const again = readOwn(own({ abc: a.source, number: 1 }));
     expect(again.song!.notes.map((n) => n.q)).toEqual([1, 1, 1, 2, 1]);
     expect(again.song!.time).toEqual({ num: 3, den: 4 });
   });
@@ -132,7 +135,7 @@ describe("Speichern und neu Lesen", () => {
     addOwnSongs(d, [{ item: readImport(abcFile("irish-washerwoman.abc")).tunes[0], shift: 0 }]);
     saveData(d, s);
     const raw = JSON.parse(s.getItem("floetentrainer")!);
-    expect(raw.ownSongs[0].abc).toContain("T:The Irish Washerwoman");
+    expect(raw.ownSongs[0].source).toContain("T:The Irish Washerwoman");
     expect(raw.ownSongs[0].song).toBeUndefined(); // kein Liedmodell im Speicher
     const r = loadData(s);
     expect(r.ok).toBe(true);
@@ -162,36 +165,7 @@ describe("Speichern und neu Lesen", () => {
   });
 });
 
-describe("Datenformat Version 2 und Sicherung", () => {
-  it("Version 1 wird umgewandelt: leere eigene Lieder, alles andere bleibt", () => {
-    const d = normalizeData({ version: 1, app: "floetentrainer", songs: { "jingle-bells": { tempo: 80 } }, sessions: 4 });
-    expect(d.version).toBe(2);
-    expect(d.ownSongs).toEqual([]);
-    expect(d.songs).toEqual({ "jingle-bells": { tempo: 80 } });
-    expect(d.sessions).toBe(4);
-  });
-  it("Prüfung: fehlender Quelltext macht die Daten fehlerhaft, Nebensächliches wird ergänzt", () => {
-    expect(() => normalizeData({ version: 2, ownSongs: {} })).toThrow(DataError);
-    expect(() => normalizeData({ version: 2, ownSongs: [{ id: "abc-x", title: "X" }] })).toThrow(/Eigenes Lied Nr. 1/);
-    expect(() => normalizeData({ version: 2, ownSongs: [5] })).toThrow(DataError);
-    const d = normalizeData({
-      version: 2,
-      ownSongs: [
-        { id: "abc-a", abc: "X:1\nK:C\nC|\n", shift: 7, number: "x", index: -1 },
-        { id: "abc-a", abc: "X:1\nK:C\nD|\n", shift: -12, added: 9 },
-        { id: "Böse Kennung", abc: "X:1\nK:C\nE|\n", shift: 12 },
-      ],
-    });
-    expect(d.ownSongs.map((o) => [o.id, o.shift, o.number, o.index, o.title])).toEqual([
-      ["abc-a", 0, null, 0, ""],
-      ["abc-a-2", -12, null, 0, ""],
-      ["abc-lied-3", 12, null, 0, ""],
-    ]);
-    expect(d.ownSongs[1].added).toBe(9);
-  });
-  it("Daten der Version 3 werden abgelehnt (nichts überschreiben)", () => {
-    expect(() => normalizeData({ version: 3, app: "floetentrainer" })).toThrow(/neueren Version/);
-  });
+describe("Sicherung", () => {
   it("eigene Lieder kommen in die Sicherung und wieder heraus", () => {
     const d = defaultData();
     const r = readImport(abcFile("sammlung.abc"));

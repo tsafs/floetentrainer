@@ -1,33 +1,29 @@
-// Eigene Lieder (ABC): hinzufügen per Datei oder Text, Auswahl, Fehlerstücke, Weggelassenes, Oktav-Angebot,
-// Liste, Liedseite mit Vorspielen, Neuladen, Sicherung, Löschen.
+// Eigene Lieder (ABC und MusicXML): hinzufügen per Datei oder Text, Auswahl, Fehlerstücke, Weggelassenes,
+// Oktav-Angebot, Einordnen (Komponist, Rubrik, Stimmung), Liederbuch, Liedseite mit Vorspielen, Ändern,
+// Neuladen, Sicherung, Löschen.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { audioLog, FAKE_AUDIO } from "./fake-audio";
-import { sampleData } from "./seed";
-import { seed, stored } from "./util";
+import { emptyData as sampleData, seed, stored } from "./util";
 
 const abcPath = (name: string) => fileURLToPath(new URL(`../unit/abc/${name}`, import.meta.url));
 const abcText = (name: string) => readFileSync(abcPath(name), "utf8");
 
-/** Beispieldaten (Version 1, wie ältere Geräte) – beim Laden wird daraus Version 2 */
-const withOwn = (ownSongs: unknown[]) => ({ ...sampleData(), version: 2, ownSongs });
+const xmlPath = (name: string) => fileURLToPath(new URL(`../unit/xml/${name}`, import.meta.url));
+
+const withOwn = (ownSongs: unknown[]) => ({ ...sampleData(), ownSongs });
 const greensleeves = () => {
   const t = abcText("sammlung.abc");
-  return { id: "abc-greensleeves", title: "Greensleeves", abc: t.slice(t.indexOf("X:3")), number: 3, index: 0, shift: 0, added: Date.UTC(2026, 10, 13, 12) };
+  return { id: "abc-greensleeves", title: "Greensleeves", format: "abc", source: t.slice(t.indexOf("X:3")), number: 3, index: 0, shift: 0, added: Date.UTC(2026, 10, 13, 12), composer: "", genres: [], moods: [] };
 };
 
-/** Karte „Eigene Lieder“ der Liederliste aufklappen (falls zu) */
-async function openOwn(page: Page) {
-  const head = page.getByTestId("own-songs").locator("button.cardhd");
-  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
-  await expect(head).toHaveAttribute("aria-expanded", "true");
-}
+/** Zeile eines Lieds im Liederbuch */
+const row = (page: Page, id: string) => page.locator(`.listbox li[data-song="${id}"]`);
 
 async function toAdd(page: Page) {
-  await page.goto("./#/lieder");
-  await openOwn(page);
-  await page.getByRole("link", { name: "Lied hinzufügen" }).click();
+  await page.goto("./");
+  await page.getByTestId("add-song").click();
   await expect(page.locator(".songadd h1")).toHaveText("Lied hinzufügen");
 }
 
@@ -58,27 +54,25 @@ test("Datei mit mehreren Stücken: auswählen, Weggelassenes sehen, übernehmen;
   await page.getByTestId("tune-2").locator("label").click();
   await take.click();
   // zurück in der Liste, mit kurzer Meldung
-  await expect(page.getByTestId("msg")).toHaveText("2 Lieder sind jetzt in deiner Liederliste.");
-  await expect(page.locator('a[data-song="abc-bruder-jakob"]')).toBeVisible();
-  await expect(page.locator('a[data-song="abc-greensleeves"]')).toContainText("a-Moll (dorisch) · 6/8-Takt");
-  // Greensleeves braucht Töne, die sie noch nicht kennt: im Kapitel „Eigene Lieder“ mit „Fehlt noch“
-  await expect(page.getByTestId("own-songs").locator('a[data-song="abc-greensleeves"]')).toContainText("Fehlt noch:");
+  await expect(page.getByTestId("msg")).toHaveText("2 Lieder sind jetzt in deinem Liederbuch.");
+  await expect(row(page, "abc-bruder-jakob")).toBeVisible();
+  await expect(row(page, "abc-greensleeves")).toContainText("eigen");
   const d = await stored(page);
-  expect(d.version).toBe(2);
+  expect(d.version).toBe(3);
   expect(d.ownSongs.map((o: { id: string }) => o.id)).toEqual(["abc-bruder-jakob", "abc-greensleeves"]);
-  expect(d.ownSongs[0].abc).toMatch(/^X:1\nT:Bruder Jakob/);
-  expect(d.ownSongs[0].abc).not.toContain("Greensleeves");
+  expect(d.ownSongs[0].format).toBe("abc");
+  expect(d.ownSongs[0].source).toMatch(/^X:1\nT:Bruder Jakob/);
+  expect(d.ownSongs[0].source).not.toContain("Greensleeves");
   // nach dem Neuladen noch da (aus dem Quelltext neu gelesen); die Meldung ist weg
   await page.reload();
   await expect(page.getByTestId("msg")).toHaveCount(0);
-  await openOwn(page);
-  await expect(page.locator('a[data-song="abc-greensleeves"]')).toBeVisible();
+  await expect(row(page, "abc-greensleeves")).toBeVisible();
   // dieselbe Datei noch einmal: doppelte Kennung wird aufgelöst
   await toAdd(page);
   await page.getByTestId("abc-file").setInputFiles(abcPath("sammlung.abc"));
   await page.getByTestId("tune-0").locator("label").click();
   await page.locator('[data-act="take"]').click();
-  await expect(page.locator('a[data-song="abc-bruder-jakob-2"]')).toBeVisible();
+  await expect(row(page, "abc-bruder-jakob-2")).toBeVisible();
 });
 
 test("Doppelklick auf „Lied übernehmen“ speichert das Lied nur einmal; Latin-1-Datei mit Umlauten", async ({ page }) => {
@@ -87,7 +81,7 @@ test("Doppelklick auf „Lied übernehmen“ speichert das Lied nur einmal; Lati
   await page.getByTestId("abc-text").fill("X:1\nT:Doppelt\nM:3/4\nL:1/4\nK:G\nG A B|c2 B|A3|]\n");
   await page.locator('[data-act="read"]').click();
   await page.locator('[data-act="take"]').dblclick();
-  await expect(page.getByTestId("msg")).toHaveText("„Doppelt“ ist jetzt in deiner Liederliste.");
+  await expect(page.getByTestId("msg")).toHaveText("„Doppelt“ ist jetzt in deinem Liederbuch.");
   expect((await stored(page)).ownSongs.map((o: { id: string }) => o.id)).toEqual(["abc-doppelt"]);
   // ältere ABC-Dateien sind oft Latin-1: Umlaute nicht durch „�“ ersetzen
   await toAdd(page);
@@ -109,8 +103,8 @@ test("Fehlerhaftes Stück wird mit Titel, Zeile und Grund gezeigt; das lesbare b
   await expect(page.getByTestId("tune-0")).toContainText("Lesbares Stück");
   await expect(page.getByTestId("tune-0").locator("input")).toHaveCount(0);
   await page.getByRole("button", { name: "Lied übernehmen" }).click();
-  await expect(page.getByTestId("msg")).toHaveText("„Lesbares Stück“ ist jetzt in deiner Liederliste.");
-  await expect(page.locator('a[data-song="abc-lesbares-stueck"]')).toBeVisible();
+  await expect(page.getByTestId("msg")).toHaveText("„Lesbares Stück“ ist jetzt in deinem Liederbuch.");
+  await expect(row(page, "abc-lesbares-stueck")).toBeVisible();
 });
 
 test("Text einfügen; Stück ohne Noten ergibt eine verständliche Meldung", async ({ page }) => {
@@ -130,7 +124,7 @@ test("Text einfügen; Stück ohne Noten ergibt eine verständliche Meldung", asy
   await read.click();
   await expect(page.getByTestId("abc-result")).toContainText("Eingefügter Text · 1 Stück");
   await page.getByRole("button", { name: "Lied übernehmen" }).click();
-  await expect(page.locator('a[data-song="abc-alle-meine-entchen"]')).toBeVisible();
+  await expect(row(page, "abc-alle-meine-entchen")).toBeVisible();
 });
 
 const LOW = "X:1\nT:Tiefes Lied\nM:4/4\nL:1/4\nK:C\nC, D, E, F, | G, A, B, C |]\n";
@@ -157,7 +151,7 @@ test("Umfang: Oktave verschieben ist angeboten und angehakt; sonst Hinweis auf T
   const d = await stored(page);
   expect(d.ownSongs.map((o: { shift: number }) => o.shift)).toEqual([12, 0, 0]);
   // verschoben: erster Ton c¹; nicht verschoben: c (kleine Oktave), lässt sich trotzdem öffnen
-  await page.locator('a[data-song="abc-tiefes-lied"]').click();
+  await row(page, "abc-tiefes-lied").locator("a").click();
   await expect(page.locator(".score svg.sys").first()).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { __lied: { song: { notes: { pitch: { midi: number } }[] } } }).__lied.song.notes[0].pitch.midi)).toBe(60);
   await expect(page.getByTestId("own-info")).toContainText("eine Oktave höher gesetzt");
@@ -171,10 +165,9 @@ test("Liedseite eines eigenen Lieds: Vorspielen, Tempo je Lied, Hinweise, Quelle
   await page.addInitScript(FAKE_AUDIO);
   await page.clock.install();
   await seed(page, withOwn([greensleeves()]));
-  await page.goto("./#/lieder");
+  await page.goto("./");
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
-  await openOwn(page);
-  await page.locator('a[data-song="abc-greensleeves"]').click();
+  await row(page, "abc-greensleeves").locator("a").click();
   await expect(page.locator(".songhead h1")).toHaveText("Greensleeves");
   await expect(page.locator(".songhead .meta")).toContainText("a-Moll (dorisch)");
   await expect(page.locator(".credit")).toHaveText("England, 16. Jahrhundert");
@@ -192,11 +185,7 @@ test("Liedseite eines eigenen Lieds: Vorspielen, Tempo je Lied, Hinweise, Quelle
   await expect(page.locator(".score .cur").first()).toBeVisible();
   await page.getByRole("button", { name: "Stopp" }).click();
   // Tempo je Lied gemerkt
-  await page.getByTestId("tempo-range").evaluate((el: HTMLInputElement) => {
-    el.value = "70";
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  for (let i = 0; i < 6; i++) await page.getByRole("button", { name: "Langsamer", exact: true }).click();
   expect((await stored(page)).songs["abc-greensleeves"].tempo).toBe(70);
   // Löschen: erst Bestätigung in der Seite, Abbrechen lässt alles, wie es ist
   await page.getByRole("button", { name: "Lied löschen" }).click();
@@ -207,13 +196,13 @@ test("Liedseite eines eigenen Lieds: Vorspielen, Tempo je Lied, Hinweise, Quelle
   await page.getByRole("button", { name: "Lied löschen" }).click();
   await page.getByRole("button", { name: "Ja, löschen" }).click();
   await expect(page.getByTestId("msg")).toHaveText("„Greensleeves“ wurde gelöscht.");
-  await expect(page.locator('a[data-song="abc-greensleeves"]')).toHaveCount(0);
+  await expect(row(page, "abc-greensleeves")).toHaveCount(0);
   const d = await stored(page);
   expect(d.ownSongs).toEqual([]);
   expect(d.songs["abc-greensleeves"]).toBeUndefined();
-  // die Adresse des gelöschten Lieds führt zur Liste
+  // die Adresse des gelöschten Lieds führt zum Liederbuch
   await page.goto("./#/lied/abc-greensleeves");
-  await expect(page.getByTestId("own-songs")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Liederbuch" })).toBeVisible();
 });
 
 test("Sicherung: eigene Lieder kommen hinein und beim Einlesen wieder heraus", async ({ page }) => {
@@ -223,9 +212,9 @@ test("Sicherung: eigene Lieder kommen hinein und beim Einlesen wieder heraus", a
   await page.getByRole("button", { name: "Sicherung herunterladen" }).click();
   const path = await (await dl).path();
   const backup = JSON.parse(readFileSync(path, "utf8"));
-  expect(backup.version).toBe(2);
+  expect(backup.version).toBe(3);
   expect(backup.ownSongs[0]).toMatchObject({ id: "abc-greensleeves", number: 3, shift: 0 });
-  expect(backup.ownSongs[0].abc).toContain("T:Greensleeves");
+  expect(backup.ownSongs[0].source).toContain("T:Greensleeves");
   // alles zurücksetzen (nennt die eigenen Lieder), dann die Sicherung einlesen
   await page.getByRole("button", { name: "Alles zurücksetzen" }).click();
   await expect(page.getByText("Einstellungen und eigene Lieder gehen verloren")).toBeVisible();
@@ -234,9 +223,8 @@ test("Sicherung: eigene Lieder kommen hinein und beim Einlesen wieder heraus", a
   await page.getByTestId("import-file").setInputFiles(path);
   await expect(page.getByTestId("import-info")).toHaveText("Die Sicherung ist in Ordnung und enthält ein eigenes Lied. Sie ersetzt alle jetzigen Daten.");
   await page.getByRole("button", { name: "Sicherung übernehmen" }).click();
-  await page.goto("./#/lieder");
-  await openOwn(page);
-  await page.locator('a[data-song="abc-greensleeves"]').click();
+  await page.goto("./");
+  await row(page, "abc-greensleeves").locator("a").click();
   await expect(page.locator(".score svg.sys").first()).toBeVisible();
   // eine Sicherung mit kaputtem Eintrag wird abgelehnt, die Daten bleiben
   await page.goto("./#/einstellungen");
@@ -247,14 +235,13 @@ test("Sicherung: eigene Lieder kommen hinein und beim Einlesen wieder heraus", a
 });
 
 test("Ein Lied, das sich nicht mehr lesen lässt, bleibt und wird mit Hinweis gezeigt", async ({ page }) => {
-  const broken = { id: "abc-kaputt", title: "Kaputtes Lied", abc: "X:1\nT:Kaputtes Lied\nK:Xyz\nC D E|\n", number: 1, index: 0, shift: 0, added: 1 };
+  const broken = { id: "abc-kaputt", title: "Kaputtes Lied", format: "abc", source: "X:1\nT:Kaputtes Lied\nK:Xyz\nC D E|\n", number: 1, index: 0, shift: 0, added: 1 };
   await seed(page, withOwn([broken, greensleeves()]));
-  await page.goto("./#/lieder");
-  await openOwn(page);
-  const row = page.locator('a[data-song="abc-kaputt"]');
-  await expect(row).toContainText("Kaputtes Lied");
-  await expect(row.getByTestId("unreadable")).toHaveText("Lässt sich zurzeit nicht lesen");
-  await row.click();
+  await page.goto("./");
+  const r = row(page, "abc-kaputt");
+  await expect(r).toContainText("Kaputtes Lied");
+  await expect(r.getByTestId("unreadable")).toHaveText("Lässt sich zurzeit nicht lesen");
+  await r.locator("a").click();
   await expect(page.locator("h1")).toHaveText("Kaputtes Lied");
   await expect(page.getByTestId("own-error")).toContainText("Unbekannte Tonart");
   expect((await stored(page)).ownSongs).toHaveLength(2);
@@ -262,4 +249,64 @@ test("Ein Lied, das sich nicht mehr lesen lässt, bleibt und wird mit Hinweis ge
   await page.getByRole("button", { name: "Lied löschen" }).click();
   await page.getByRole("button", { name: "Ja, löschen" }).click();
   expect((await stored(page)).ownSongs.map((o: { id: string }) => o.id)).toEqual(["abc-greensleeves"]);
+});
+
+test("MusicXML (.mxl): lesen, einordnen (Komponist aus der Datei, Rubrik, Stimmung), im Liederbuch finden", async ({ page }) => {
+  await seed(page, sampleData());
+  await toAdd(page);
+  await page.getByTestId("abc-file").setInputFiles(xmlPath("test-lied.mxl"));
+  await expect(page.getByTestId("abc-result")).toContainText("test-lied.mxl · 1 Stück");
+  await expect(page.getByTestId("tune-0")).toContainText("Test & Lied");
+  await expect(page.getByTestId("omitted-0")).toContainText("Vorschläge");
+  // Komponist aus der Datei als Vorschlag
+  await expect(page.getByTestId("meta-composer")).toHaveAttribute("placeholder", "Johann Muster");
+  await page.getByTestId("meta").getByRole("button", { name: "Kinderlieder" }).click();
+  await page.getByTestId("meta").getByRole("button", { name: "fröhlich" }).click();
+  await page.getByRole("button", { name: "Lied übernehmen" }).click();
+  await expect(page.getByTestId("msg")).toHaveText("„Test & Lied“ ist jetzt in deinem Liederbuch.");
+  const d = await stored(page);
+  expect(d.ownSongs[0]).toMatchObject({ id: "xml-test-lied", format: "musicxml", genres: ["kinder"], moods: ["froehlich"], composer: "" });
+  expect(d.ownSongs[0].source).toContain("<score-partwise");
+  await expect(row(page, "xml-test-lied")).toContainText("Johann Muster");
+  // per Filter auffindbar
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.locator(".filters").getByRole("button", { name: "Kinderlieder" }).click();
+  await expect(row(page, "xml-test-lied")).toBeVisible();
+  await page.getByTestId("search").fill("muster");
+  await expect(page.locator(".listbox li")).toHaveCount(1);
+  // die Liedseite spielt es
+  await row(page, "xml-test-lied").locator("a").click();
+  await expect(page.locator(".songhead h1")).toHaveText("Test & Lied");
+  await expect(page.locator(".score svg.sys").first()).toBeVisible();
+  await expect(page.locator(".songhead .meta")).toContainText("Johann Muster");
+});
+
+test("MusicXML als Text einfügen; kaputtes MusicXML ergibt eine Meldung", async ({ page }) => {
+  await seed(page, sampleData());
+  await toAdd(page);
+  await page.getByTestId("abc-text").fill("<?xml version=\"1.0\"?><score-partwise><part-list></part-list></score-partwise>");
+  await page.getByRole("button", { name: "Noten lesen" }).click();
+  await expect(page.getByTestId("abc-errors")).toContainText("keine Noten");
+  await page.getByRole("button", { name: "Andere Eingabe" }).click();
+  await page.getByTestId("abc-text").fill(readFileSync(xmlPath("test-lied.musicxml"), "utf8"));
+  await page.getByRole("button", { name: "Noten lesen" }).click();
+  await expect(page.getByTestId("tune-0")).toContainText("Test & Lied");
+});
+
+test("Eigenes Lied: Titel und Einordnung auf der Liedseite ändern", async ({ page }) => {
+  await seed(page, withOwn([greensleeves()]));
+  await page.goto("./#/lied/abc-greensleeves");
+  await expect(page.getByTestId("own-tags")).toHaveText("Noch nicht eingeordnet.");
+  await page.getByRole("button", { name: "Titel und Einordnung ändern" }).click();
+  await page.getByTestId("meta-title").fill("Grüne Ärmel");
+  await page.getByTestId("meta-composer").fill("Volksweise");
+  await page.getByTestId("meta").getByRole("button", { name: "Folk" }).click();
+  await page.getByTestId("meta").getByRole("button", { name: "wehmütig" }).click();
+  await page.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(page.locator(".songhead h1")).toHaveText("Grüne Ärmel");
+  await expect(page.getByTestId("own-tags")).toHaveText("Eingeordnet: Folk, wehmütig");
+  const d = await stored(page);
+  expect(d.ownSongs[0]).toMatchObject({ title: "Grüne Ärmel", composer: "Volksweise", genres: ["folk"], moods: ["wehmuetig"] });
+  await page.goto("./");
+  await expect(row(page, "abc-greensleeves")).toContainText("Grüne Ärmel");
 });

@@ -1,10 +1,13 @@
-// Eigene Lieder (ABC): einlesen, gespeicherten Quelltext beim Start neu lesen, hinzufügen, löschen.
-// Gespeichert wird in AppData.ownSongs (src/store/data.ts) nur der Quelltext je Stück samt gewählter
-// Oktavverschiebung; das Liedmodell entsteht bei jedem Start neu aus dem Text. Ein Stück, das sich
+// Eigene Lieder (ABC oder MusicXML): einlesen, gespeicherten Quelltext beim Start neu lesen, hinzufügen,
+// löschen. Gespeichert wird in AppData.ownSongs (src/store/data.ts) nur der Quelltext je Stück samt
+// gewählter Oktavverschiebung und Merkmalen; das Liedmodell entsteht bei jedem Start neu aus dem Text
+// (MusicXML über ./musicxml.ts als ABC). Ein Stück, das sich
 // später nicht mehr lesen lässt, bleibt gespeichert und erscheint in der Liste mit Hinweis.
 
-import { uniqueId, type AppData, type OctaveShift, type OwnSong } from "../store/data";
-import { fileHeadFields, parseAbc, type AbcProblem, type AbcTune } from "./abc";
+import { uniqueId, type AppData, type Genre, type Mood, type OctaveShift, type OwnFormat, type OwnSong } from "../store/data";
+import { fileHeadFields, parseAbc, type AbcProblem, type AbcResult, type AbcTune } from "./abc";
+import { MusicXmlError, musicXmlToAbc } from "./musicxml";
+import { isZip, mxlText, ZipError } from "./unzip";
 import { SONGS } from "./library";
 import type { Song } from "./model";
 import { shiftOctave } from "./range";
@@ -21,8 +24,9 @@ const SLUG_MAX = 60;
 /** Ein lesbares Stück der Eingabe, mit dem Quelltext, der gespeichert würde. */
 export interface ImportTune {
   tune: AbcTune;
-  /** Quelltext nur dieses Stücks (ohne die übrigen Stücke der Datei, samt geltenden Feldern des Dateikopfs) */
-  abc: string;
+  format: OwnFormat;
+  /** Quelltext nur dieses Stücks (ABC: ohne die übrigen Stücke der Datei, samt geltenden Feldern des Dateikopfs; MusicXML: das Dokument) */
+  source: string;
   /** Stelle unter den lesbaren Stücken von abc (0, wenn das Herauslösen geklappt hat) */
   index: number;
 }
@@ -54,11 +58,58 @@ export function readImport(text: string): ImportResult {
     // speichern und das Stück über seine Stelle wiederfinden.
     if (own != null) {
       const again = parseAbc(own).tunes;
-      if (again.length === 1 && sameTune(again[0], tune)) return { tune, abc: own, index: 0 };
+      if (again.length === 1 && sameTune(again[0], tune)) return { tune, format: "abc" as const, source: own, index: 0 };
     }
-    return { tune, abc: text, index: i };
+    return { tune, format: "abc" as const, source: text, index: i };
   });
   return { tunes, errors: res.errors, size: text.length };
+}
+
+/** Sieht der Text nach MusicXML aus? */
+export function looksLikeXml(text: string): boolean {
+  return /^\s*(\uFEFF)?\s*<(\?xml|!DOCTYPE|score-partwise|score-timewise)/i.test(text.slice(0, 2000));
+}
+
+/** MusicXML-Text lesen: ein Stück (bzw. eine verständliche Fehlermeldung). */
+export function readXmlImport(text: string): ImportResult {
+  if (text.length > MAX_INPUT) return readImport(text);
+  try {
+    const conv = musicXmlToAbc(text);
+    const res = parseAbc(conv.abc);
+    if (!res.tunes.length) {
+      const e = res.errors[0];
+      return { tunes: [], errors: [{ number: null, title: conv.title, line: 0, message: e ? `Die Noten lassen sich nicht übernehmen: ${e.message.replace(/^Zeile \d+: /, "")}` : "Die Noten lassen sich nicht übernehmen." }], size: text.length };
+    }
+    const tune = withXmlOmitted(res.tunes[0], conv.omitted);
+    return { tunes: [{ tune, format: "musicxml", source: text, index: 0 }], errors: [], size: text.length };
+  } catch (e) {
+    const msg = e instanceof MusicXmlError ? e.message : "Die Datei lässt sich nicht lesen.";
+    return { tunes: [], errors: [{ number: null, title: "", line: 0, message: msg }], size: text.length };
+  }
+}
+
+function withXmlOmitted(tune: AbcTune, omitted: string[]): AbcTune {
+  if (omitted.length) tune.omitted = [...omitted, ...tune.omitted.filter((o) => !omitted.includes(o))];
+  return tune;
+}
+
+/** Datei lesen: .mxl entpacken, MusicXML erkennen, sonst ABC. */
+export async function readFileImport(bytes: Uint8Array): Promise<ImportResult> {
+  if (isZip(bytes)) {
+    try {
+      return readXmlImport(await mxlText(bytes));
+    } catch (e) {
+      const msg = e instanceof ZipError ? e.message : "Die Datei lässt sich nicht entpacken.";
+      return { tunes: [], errors: [{ number: null, title: "", line: 0, message: msg }], size: bytes.length };
+    }
+  }
+  const text = decodeAbc(bytes);
+  return looksLikeXml(text) ? readXmlImport(text) : readImport(text);
+}
+
+/** Eingefügter Text: MusicXML oder ABC */
+export function readTextImport(text: string): ImportResult {
+  return looksLikeXml(text) ? readXmlImport(text) : readImport(text);
 }
 
 /**
@@ -114,16 +165,21 @@ export interface OwnEntry {
 const cache = new Map<string, OwnEntry>();
 
 function cacheKey(o: OwnSong): string {
-  return `${o.id}\u0000${o.shift}\u0000${o.number}\u0000${o.index}\u0000${o.abc}`;
+  return `${o.id}\u0000${o.format}\u0000${o.shift}\u0000${o.number}\u0000${o.index}\u0000${o.title}\u0000${o.composer}\u0000${o.source}`;
 }
 
 /** Liest ein gespeichertes Lied (ohne Zwischenspeicher). */
 export function readOwn(o: OwnSong): OwnEntry {
-  let res;
+  let res: AbcResult;
+  let xmlOmitted: string[] = [];
   try {
-    res = parseAbc(o.abc);
-  } catch {
-    return { stored: o, song: null, tune: null, error: "Der Leser ist an diesem Stück gescheitert." };
+    if (o.format === "musicxml") {
+      const conv = musicXmlToAbc(o.source);
+      xmlOmitted = conv.omitted;
+      res = parseAbc(conv.abc);
+    } else res = parseAbc(o.source);
+  } catch (e) {
+    return { stored: o, song: null, tune: null, error: e instanceof MusicXmlError ? e.message : "Der Leser ist an diesem Stück gescheitert." };
   }
   const byNumber = o.number != null ? res.tunes.filter((t) => t.number === o.number) : [];
   const tune = byNumber.length === 1 ? byNumber[0] : (res.tunes[o.index] ?? (res.tunes.length === 1 && !res.errors.length ? res.tunes[0] : undefined));
@@ -131,8 +187,11 @@ export function readOwn(o: OwnSong): OwnEntry {
     const err = res.errors.find((e) => o.number == null || e.number === o.number) ?? res.errors[0];
     return { stored: o, song: null, tune: null, error: err ? err.message : "Das Stück ist im gespeicherten Text nicht mehr zu finden." };
   }
+  withXmlOmitted(tune, xmlOmitted);
   const song = o.shift ? shiftOctave(tune.song, o.shift) : tune.song;
   song.id = o.id;
+  if (o.title.trim()) song.title = o.title.trim();
+  if (o.composer) song.composer = o.composer;
   return { stored: o, song, tune, error: null };
 }
 
@@ -158,39 +217,59 @@ export function ownEntryById(data: AppData, id: string): OwnEntry | undefined {
 // ---------------------------------------------------------------- Übernehmen und löschen
 
 /** Kennung für ein neues eigenes Lied: "abc-" + Titel, eindeutig gegenüber Heft und eigenen Liedern. */
-export function newOwnId(data: AppData, song: Song, taken: Set<string> = takenIds(data)): string {
+export function newOwnId(data: AppData, song: Song, taken: Set<string> = takenIds(data), format: OwnFormat = "abc"): string {
   const slug = song.id.replace(/^abc-/, "").slice(0, SLUG_MAX).replace(/-+$/, "") || "stueck";
-  return uniqueId(`abc-${slug}`, taken);
+  return uniqueId(`${format === "abc" ? "abc" : "xml"}-${slug}`, taken);
 }
 
 function takenIds(data: AppData): Set<string> {
   return new Set([...SONGS.map((s) => s.id), ...data.ownSongs.map((o) => o.id)]);
 }
 
-/** Übernimmt gewählte Stücke (mit Oktavverschiebung je Stück). Gibt die neuen Einträge zurück. */
-export function addOwnSongs(data: AppData, picks: { item: ImportTune; shift: OctaveShift }[], now = Date.now()): OwnSong[] {
+/** Merkmale, die sie beim Hinzufügen wählt */
+export interface OwnMeta {
+  composer?: string;
+  genres?: Genre[];
+  moods?: Mood[];
+}
+
+/** Übernimmt gewählte Stücke (mit Oktavverschiebung und Merkmalen je Stück). Gibt die neuen Einträge zurück. */
+export function addOwnSongs(data: AppData, picks: { item: ImportTune; shift: OctaveShift; meta?: OwnMeta }[], now = Date.now()): OwnSong[] {
   const taken = takenIds(data);
   const added: OwnSong[] = [];
-  for (const { item, shift } of picks) {
-    const id = newOwnId(data, item.tune.song, taken);
+  for (const { item, shift, meta } of picks) {
+    const id = newOwnId(data, item.tune.song, taken, item.format);
     taken.add(id);
-    const o: OwnSong = { id, title: item.tune.title, abc: item.abc, number: item.tune.number, index: item.index, shift, added: now };
+    const o: OwnSong = {
+      id,
+      title: item.tune.title,
+      format: item.format,
+      source: item.source,
+      number: item.tune.number,
+      index: item.index,
+      shift,
+      added: now,
+      composer: (meta?.composer ?? "").trim(),
+      genres: meta?.genres ?? [],
+      moods: meta?.moods ?? [],
+    };
     data.ownSongs.push(o);
     added.push(o);
   }
   return added;
 }
 
-/** Löscht ein eigenes Lied samt gemerktem Tempo. */
+/** Löscht ein eigenes Lied samt gemerktem Tempo, Favorit und Eintrag unter „zuletzt gespielt“. */
 export function removeOwnSong(data: AppData, id: string): boolean {
   const i = data.ownSongs.findIndex((o) => o.id === id);
   if (i < 0) return false;
   data.ownSongs.splice(i, 1);
   delete data.songs[id];
+  data.recent = data.recent.filter((x) => x !== id);
   return true;
 }
 
 /** Ungefährer Platzbedarf der eigenen Lieder im Speicher (Zeichen) */
 export function ownSize(data: AppData): number {
-  return data.ownSongs.reduce((n, o) => n + o.abc.length + 120, 0);
+  return data.ownSongs.reduce((n, o) => n + o.source.length + 160, 0);
 }

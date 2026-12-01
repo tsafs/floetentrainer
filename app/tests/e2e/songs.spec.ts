@@ -1,10 +1,10 @@
-// Lieder: Liste (Karten, ein- und ausklappbar), Liedseite: Anhören mit Markierung, Tempo, Metronom, ab
-// angetipptem Takt; Auswahl beim Mitspielen; Drehen, Verlassen.
+// Liedseite: Vorspielen mit Markierung und mitlaufendem Balken, Tempo, Klang (Melodie · Metronom · still),
+// ab angetipptem Takt (immer mit Einzählen), Stelle wiederholen und schneller werden, Griff antippen,
+// Mitlauf (vergangene Zeilen blass), Lesemodus im Querformat, Drehen, Verlassen.
 // Audio-Uhr, Timer und requestAnimationFrame laufen über page.clock: Die Tests warten nie in Echtzeit.
 import { expect, test, type Page } from "@playwright/test";
 import { chartNoteByMidi } from "../../src/music/notes";
 import { audioLog, FAKE_AUDIO } from "./fake-audio";
-import { sampleData } from "./seed";
 import { menuTo, seed } from "./util";
 
 interface Tl {
@@ -15,7 +15,7 @@ interface Tl {
 }
 
 /** Seite mit vorgetäuschter Audio-Uhr öffnen; die Uhr steht danach still, bis der Test sie weiterstellt. */
-async function open(page: Page, hash: string, data: unknown = sampleData()) {
+async function open(page: Page, hash: string, data: unknown = { version: 3, app: "floetentrainer" }) {
   await page.addInitScript(FAKE_AUDIO);
   await page.clock.install();
   await seed(page, data);
@@ -38,61 +38,21 @@ const freqOf = (midi: number, a4 = 440) => a4 * 2 ** ((midi + 12 - 69) / 12);
 const tones = (page: Page) => audioLog(page, "tone");
 const clicks = (page: Page) => audioLog(page, "click");
 
+/** Tempo über die Knöpfe − und + auf pct % bringen (Schritte zu 5 %) */
 async function setTempo(page: Page, pct: number) {
-  await page.getByTestId("tempo-range").evaluate((el: HTMLInputElement, v) => {
-    el.value = String(v);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-  }, pct);
+  const cur = async () => Number((await page.getByTestId("tempo").locator("small").textContent())!.match(/(\d+)\s*%/)![1]);
+  for (let v = await cur(); v !== pct; v = await cur()) await page.getByRole("button", { name: v > pct ? "Langsamer" : "Schneller", exact: true }).click();
 }
 
-/** Karte der Liederliste aufklappen, in der das Lied steht (falls zu) */
-async function openCardOf(page: Page, songId: string) {
-  const card = page.locator(".card", { has: page.locator(`a[data-song="${songId}"]`) });
-  const head = card.locator("button.cardhd");
-  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
-  await expect(card.locator(`a[data-song="${songId}"]`)).toBeVisible();
+/** Takt antippen, abseits der Notenköpfe (unten links im Takt, wo Liedtext oder nichts steht) */
+async function tapBar(page: Page, i: number) {
+  const r = page.locator(`rect.takt[data-bar="${i}"]`);
+  const b = (await r.boundingBox())!;
+  await r.click({ position: { x: Math.min(6, b.width / 4), y: b.height - 3 } });
 }
 /** Name der angezeigten Note als Text, z. B. „d2“ */
 const noteName = (page: Page) => page.getByTestId("note-name");
 
-/** Lesen-Stufe setzen (Beispieldaten) */
-const withStage = (lesen: string) => ({ ...sampleData(), stages: { lesen, spielen: "erste-toene" } });
-
-test("Menü der Startseite führt zu den Liedern", async ({ page }) => {
-  await seed(page, sampleData());
-  await page.goto("./");
-  await expect(page.locator("nav.links")).toHaveCount(0);
-  await menuTo(page, "Lieder");
-  await expect(page.getByRole("heading", { name: "Kannst du schon spielen" })).toBeVisible();
-});
-
-test("Liste: „Kannst du schon spielen“ und „Fehlt noch“ nach dem Lernstand", async ({ page }) => {
-  await seed(page, withStage("c2-d2")); // h¹ a¹ g¹ c² d²
-  await page.goto("./#/lieder");
-  const can = page.getByTestId("can-play");
-  await expect(can.getByRole("link", { name: /Hänschen klein/ })).toBeVisible();
-  await expect(can.getByRole("link", { name: /Kuckuck/ })).toBeVisible();
-  await expect(can.getByRole("link", { name: /Alle meine Entchen/ })).toHaveCount(0);
-  const entchen = page.locator('.chap a[data-song="alle-meine-entchen"]');
-  await expect(entchen).toContainText("Fehlt noch: e2");
-  await expect(entchen).toContainText("2/4");
-  await expect(page.locator(".card.chap .ct").first()).toHaveText("Erste Übungen");
-  await expect(page.locator(".card.chap .ct").nth(1)).toHaveText("Kinder- und Weihnachtslieder");
-  // anderer Lernstand: e² und f¹ bekannt → Alle meine Entchen spielbar
-  await page.evaluate(() => {
-    const d = JSON.parse(localStorage.getItem("floetentrainer")!);
-    d.stages.lesen = "e2-f1";
-    localStorage.setItem("floetentrainer", JSON.stringify(d));
-  });
-  await page.reload();
-  await expect(page.getByTestId("can-play").locator('a[data-song="alle-meine-entchen"]')).toBeVisible();
-  // jedes Lied lässt sich öffnen, auch ein noch nicht spielbares
-  await openCardOf(page, "stille-nacht-heilige-nacht");
-  await page.locator('a[data-song="stille-nacht-heilige-nacht"]').click();
-  await expect(page.locator(".score svg.sys").first()).toBeVisible();
-  await expect(page.locator(".songhead h1")).toHaveText("Stille Nacht, heilige Nacht");
-});
 
 test("Abspielen: Einzählen, dann läuft die Markierung zur richtigen Zeit mit, Name der Note wechselt, kein Griffbild", async ({ page }) => {
   await open(page, "#/lied/haenschen-klein");
@@ -296,32 +256,28 @@ test("Tempo ändert die Abstände, wirkt sofort und wird je Lied gemerkt", async
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("floetentrainer")!).songs);
   expect(stored["haenschen-klein"].tempo).toBe(50);
   await page.reload();
-  await expect(page.getByTestId("tempo-range")).toHaveValue("50");
   await expect(page.getByTestId("tempo")).toContainText("50 %");
   // anderes Lied: unverändert 100 %
   await page.goto("./#/lied/alle-meine-entchen");
-  await expect(page.getByTestId("tempo-range")).toHaveValue("100");
+  await expect(page.getByTestId("tempo")).toContainText("100 %");
 });
 
-test("Metronom an: Klicks während des ganzen Lieds", async ({ page }) => {
+test("Metronom: Klicks während des ganzen Lieds im Takt", async ({ page }) => {
   await open(page, "#/lied/haenschen-klein");
-  const m = page.getByRole("button", { name: "Metronom" });
-  await m.click();
-  await expect(m).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Metronom", exact: true }).click();
   await page.getByRole("button", { name: "Abspielen" }).click();
   await page.clock.runFor(7000);
-  const first = (await tones(page))[0].start;
-  const during = (await clicks(page)).filter((c) => c.start >= first - 1e-3);
-  expect(during.length).toBeGreaterThanOrEqual(6);
-  // im Takt: Abstand eine Viertel
-  expect(during[1].start - during[0].start).toBeCloseTo(0.625, 2);
-  expect(during[0].start).toBeCloseTo(first, 2);
+  const cl = await clicks(page);
+  expect(cl.length).toBeGreaterThanOrEqual(10);
+  // im Takt: Abstand eine Viertel (96 Schläge pro Minute)
+  expect(cl[5].start - cl[4].start).toBeCloseTo(0.625, 2);
 });
 
-test("Anhören: Takt antippen spielt ab diesem Takt (mit Einzählen), bis zum Ende, ohne Schleife", async ({ page }) => {
+test("Takt antippen spielt ab diesem Takt (mit Einzählen), bis zum Ende, ohne Schleife", async ({ page }) => {
   await open(page, "#/lied/haenschen-klein");
-  await expect(page.getByTestId("hint")).toHaveText("Tippe einen Takt an, um ab dort zu hören.");
-  await page.locator('rect.takt[data-bar="4"]').click();
+  // kein Hinweistext auf der Seite
+  await expect(page.getByTestId("hint")).toHaveCount(0);
+  await tapBar(page, 4);
   expect(await playing(page)).toBe(true);
   await expect(page.locator('rect.takt[data-bar="4"]')).toHaveClass(/from/);
   await expect(page.locator("rect.takt.picked")).toHaveCount(0);
@@ -349,27 +305,9 @@ test("Anhören: Takt antippen spielt ab diesem Takt (mit Einzählen), bis zum En
   expect(await playing(page)).toBe(false);
   expect((await tones(page)).length).toBe(tl.tones.length);
   await expect(page.locator("rect.takt.from")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Schleife aufheben" })).toHaveCount(0);
   // „Abspielen“ beginnt wieder am Anfang
   await page.getByRole("button", { name: "Abspielen" }).click();
   expect((await lied(page))!.bars[0].index).toBe(0);
-});
-
-test("Anhören: Tippen während des Spielens springt sofort dorthin, ohne neues Einzählen", async ({ page }) => {
-  await open(page, "#/lied/haenschen-klein");
-  await page.getByRole("button", { name: "Abspielen" }).click();
-  await page.clock.runFor(3500);
-  const clicksBefore = (await clicks(page)).length;
-  const n = (await tones(page)).length; // die Uhr steht: bis zum Springen kommt nichts dazu
-  await page.locator('rect.takt[data-bar="6"]').click();
-  const tl = (await lied(page))!;
-  expect(tl.bars[0].index).toBe(6);
-  await page.clock.runFor(1500);
-  const log = (await tones(page)).slice(n);
-  expect(log.length).toBeGreaterThan(0);
-  expect(log[0].freq).toBeCloseTo(freqOf(tl.tones[0].midi), 1);
-  expect((await clicks(page)).length).toBe(clicksBefore); // kein neues Einzählen
-  await expect(page.getByTestId("status")).toHaveText("Takt 7");
 });
 
 test("Wischen tippt keinen Takt an", async ({ page }) => {
@@ -381,7 +319,7 @@ test("Wischen tippt keinen Takt an", async ({ page }) => {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 40, { steps: 4 });
   await page.mouse.up();
   expect(await playing(page)).toBe(false);
-  await page.getByRole("tab", { name: "Mitspielen" }).click();
+  await page.getByRole("button", { name: "Wiederholen", exact: true }).click();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2, { steps: 4 });
@@ -389,111 +327,12 @@ test("Wischen tippt keinen Takt an", async ({ page }) => {
   await expect(page.locator("rect.takt.picked")).toHaveCount(0);
 });
 
-test("Mitspielen: nichts vorausgewählt; ein Takt, mehrere Takte, neu wählen, Auswahl aufheben", async ({ page }) => {
-  await open(page, "#/lied/haenschen-klein");
-  const tab = page.getByRole("tab", { name: "Mitspielen" });
-  await tab.click();
-  await expect(tab).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("tab", { name: "Anhören" })).toHaveAttribute("aria-selected", "false");
-  // Bedienleiste des Mitspielens statt der fürs Anhören
-  await expect(page.getByRole("button", { name: "Abspielen" })).toBeHidden();
-  await expect(page.getByRole("button", { name: "Wartet auf mich" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Im Takt" })).toBeVisible();
-  await expect(page.getByRole("switch", { name: /Ich trage Kopfhörer/ })).toBeVisible();
-  // nichts vorausgewählt: ganzes Lied
-  await expect(page.locator("rect.takt.picked")).toHaveCount(0);
-  await expect(page.getByTestId("follow-sel")).toBeHidden();
-  const go = page.locator('[data-act="fstart"]');
-  await expect(go).toHaveText("Mitspielen");
-  await expect(page.getByTestId("hint")).toContainText("Ohne Auswahl spielst du das ganze Lied");
-  // ein Takt
-  await page.locator('rect.takt[data-bar="1"]').click();
-  await expect(page.locator("rect.takt.picked")).toHaveCount(1);
-  await expect(page.locator('rect.takt[data-bar="1"]')).toHaveClass(/picked/);
-  await expect(go).toHaveText("Takt 2 mitspielen");
-  await expect(page.getByTestId("follow-sel")).toContainText("Takt 2");
-  await expect(page.getByTestId("hint")).toContainText("erweitern");
-  expect(await playing(page)).toBe(false); // Tippen spielt hier nichts vor
-  // zweiter Tipp erweitert bis dorthin (auch rückwärts)
-  await page.locator('rect.takt[data-bar="3"]').click();
-  await expect(page.locator("rect.takt.picked")).toHaveCount(3);
-  await expect(go).toHaveText("Takt 2–4 mitspielen");
-  // ein weiterer Tipp beginnt neu
-  await page.locator('rect.takt[data-bar="5"]').click();
-  await expect(go).toHaveText("Takt 6 mitspielen");
-  await page.locator('rect.takt[data-bar="4"]').click();
-  await expect(go).toHaveText("Takt 5–6 mitspielen");
-  await expect(page.locator("rect.takt.picked")).toHaveCount(2);
-  // Auswahl aufheben
-  await page.getByRole("button", { name: "Auswahl aufheben" }).click();
-  await expect(page.locator("rect.takt.picked")).toHaveCount(0);
-  await expect(go).toHaveText("Mitspielen");
-  await expect(page.getByTestId("follow-sel")).toBeHidden();
-  // zurück zum Anhören: keine Auswahl zu sehen, Tippen spielt ab dort
-  await page.locator('rect.takt[data-bar="2"]').click();
-  await page.getByRole("tab", { name: "Anhören" }).click();
-  await expect(page.locator("rect.takt.picked")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Abspielen" })).toBeVisible();
-  await page.locator('rect.takt[data-bar="3"]').click();
-  expect(await playing(page)).toBe(true);
-  expect((await lied(page))!.bars[0].index).toBe(3);
-  // Wechsel zum Mitspielen hält das Vorspielen an
-  await tab.click();
-  expect(await playing(page)).toBe(false);
-});
-
-test("Liederliste: Karten klappen über die Kopfzeile auf und zu; der Zustand bleibt nach dem Neuladen", async ({ page }) => {
-  await seed(page, withStage("c2-d2"));
-  await page.goto("./#/lieder");
-  const can = page.getByTestId("can-play");
-  const own = page.getByTestId("own-songs");
-  const kinder = page.locator(".card.chap").filter({ hasText: "Kinder- und Weihnachtslieder" });
-  const head = (c: typeof can) => c.locator("button.cardhd");
-  // Standard: „Kannst du schon spielen“ offen; „Eigene Lieder“ (nur Hinweis und Knopf) offen; Kapitel zu
-  await expect(head(can)).toHaveAttribute("aria-expanded", "true");
-  await expect(can.locator('a[data-song="haenschen-klein"]')).toBeVisible();
-  await expect(head(own)).toHaveAttribute("aria-expanded", "true");
-  await expect(own.getByRole("link", { name: "Lied hinzufügen" })).toBeVisible();
-  await expect(head(kinder)).toHaveAttribute("aria-expanded", "false");
-  await expect(kinder.locator('a[data-song="alle-meine-entchen"]')).toBeHidden();
-  // Tippfläche der Kopfzeile mindestens 48 px hoch
-  expect((await head(kinder).boundingBox())!.height).toBeGreaterThanOrEqual(48);
-  // aufklappen, zuklappen
-  await head(kinder).click();
-  await expect(head(kinder)).toHaveAttribute("aria-expanded", "true");
-  await expect(kinder.locator('a[data-song="alle-meine-entchen"]')).toBeVisible();
-  await head(can).click();
-  await expect(head(can)).toHaveAttribute("aria-expanded", "false");
-  await expect(can.locator('a[data-song="haenschen-klein"]')).toBeHidden();
-  // nach dem Neuladen gleich; nicht im Datenspeicher (keine Sicherung), sondern als Bequemlichkeit je Gerät
-  await page.reload();
-  await expect(head(can)).toHaveAttribute("aria-expanded", "false");
-  await expect(can.locator('a[data-song="haenschen-klein"]')).toBeHidden();
-  await expect(head(kinder)).toHaveAttribute("aria-expanded", "true");
-  await expect(kinder.locator('a[data-song="alle-meine-entchen"]')).toBeVisible();
-  expect(JSON.stringify(await page.evaluate(() => JSON.parse(localStorage.getItem("floetentrainer")!)))).not.toContain("cardOpen");
-  expect(await page.evaluate(() => localStorage.getItem("floetentrainer-liederliste"))).toContain("Kinder");
-  // ein kaputter gemerkter Zustand stört nicht
-  await page.evaluate(() => localStorage.setItem("floetentrainer-liederliste", "{kaputt"));
-  await page.reload();
-  await expect(head(can)).toHaveAttribute("aria-expanded", "true");
-});
-
-test("Liederliste: schon auf Stufe 1 ist „Übung 1“ (nur h¹ a¹ g¹) spielbar; Kapitel „Erste Übungen“ vorn", async ({ page }) => {
-  // (Seit die ersten Übungen des Hefts in der App sind, ist „Kannst du schon spielen“ nie mehr leer.)
-  await seed(page, withStage("erste-toene"));
-  await page.goto("./#/lieder");
-  await expect(page.getByTestId("can-play").locator('a[data-song="uebung-1"]')).toBeVisible();
-  await expect(page.getByTestId("can-play")).not.toContainText("Noch keins");
-  await expect(page.locator(".card.chap .ct").first()).toHaveText("Erste Übungen");
-});
-
 test("Drehen bricht neu um, Markierung und Auswahl bleiben", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await open(page, "#/lied/jingle-bells");
   const sys = page.locator("main.songpage");
   const portrait = Number(await sys.getAttribute("data-systems"));
-  await page.locator('rect.takt[data-bar="2"]').click(); // ab Takt 3
+  await tapBar(page, 2); // ab Takt 3
   await page.clock.runFor(4500);
   const ids = await curIds(page);
   expect(ids.length).toBeGreaterThan(0);
@@ -504,16 +343,18 @@ test("Drehen bricht neu um, Markierung und Auswahl bleiben", async ({ page }) =>
   expect(await curIds(page)).toEqual(ids);
   await expect(page.locator('rect.takt[data-bar="2"]')).toHaveClass(/from/);
   expect(await playing(page)).toBe(true);
-  // Querformat: Umschalter und Bedienleiste rechts neben den Noten
+  // Querformat = Lesemodus: keine Bedienleiste, die Noten nutzen die ganze Breite
+  await expect(page.locator(".player")).toBeHidden();
   const sc = (await page.locator(".scorebox").boundingBox())!;
-  for (const sel of [".modes", ".pin"]) expect((await page.locator(sel).boundingBox())!.x).toBeGreaterThan(sc.x + sc.width);
-  // Auswahl beim Mitspielen bleibt beim Zurückdrehen
-  await page.getByRole("tab", { name: "Mitspielen" }).click();
-  await page.locator('rect.takt[data-bar="4"]').click();
-  await page.locator('rect.takt[data-bar="5"]').click();
+  expect(sc.width).toBeGreaterThan(740 - 2 * 30);
+  // Auswahl zum Wiederholen bleibt beim Zurückdrehen
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.getByRole("button", { name: "Wiederholen", exact: true }).click();
+  await tapBar(page, 4);
+  await tapBar(page, 5);
+  await page.setViewportSize({ width: 740, height: 360 });
   await page.setViewportSize({ width: 360, height: 740 });
   await expect(page.locator("rect.takt.picked")).toHaveCount(2);
-  await expect(page.locator('[data-act="fstart"]')).toHaveText("Takt 5–6 mitspielen");
 });
 
 test("Verlassen, Hintergrund und Ende stoppen die Wiedergabe", async ({ page }) => {
@@ -543,7 +384,7 @@ test("Verlassen, Hintergrund und Ende stoppen die Wiedergabe", async ({ page }) 
   await page.clock.runFor(3000);
   expect(await playing(page)).toBe(true);
   await page.getByRole("link", { name: "Zurück" }).click();
-  await expect(page.getByRole("heading", { name: "Kannst du schon spielen" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Liederbuch" })).toBeVisible();
   expect(await playing(page)).toBe(false);
   const n = (await tones(page)).length;
   await page.clock.runFor(3000);
@@ -565,4 +406,184 @@ test("Menü öffnen hält das Vorspielen nicht an; erst eine andere Seite stoppt
   await menuTo(page, "Grifftabelle");
   await expect(page.getByRole("heading", { name: "Grifftabelle" })).toBeVisible();
   expect(await playing(page)).toBe(false);
+});
+
+test("Takt antippen während des Spielens: neu ab dort, wieder mit Einzählen", async ({ page }) => {
+  await open(page, "#/lied/haenschen-klein");
+  await page.getByRole("button", { name: "Abspielen" }).click();
+  await page.clock.runFor(3500);
+  const clicksBefore = (await clicks(page)).length;
+  await tapBar(page, 6);
+  const tl = (await lied(page))!;
+  expect(tl.bars[0].index).toBe(6);
+  await page.clock.runFor(150);
+  await expect(page.getByTestId("count")).toBeVisible();
+  await page.clock.runFor(4000);
+  expect((await clicks(page)).length).toBe(clicksBefore + 4); // ein Takt Einzählen
+  await expect(page.getByTestId("status")).toContainText("Takt 7");
+});
+
+test("Klang: nur Metronom spielt Klicks statt Melodie, still nur das Einzählen; die Wahl bleibt gemerkt", async ({ page }) => {
+  await open(page, "#/lied/haenschen-klein");
+  await page.getByRole("button", { name: "Metronom", exact: true }).click();
+  await page.getByRole("button", { name: "Abspielen" }).click();
+  await page.clock.runFor(6000);
+  expect((await tones(page)).length).toBe(0);
+  expect((await clicks(page)).length).toBeGreaterThan(8);
+  // die Markierung läuft trotzdem mit
+  expect((await curIds(page)).length).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Stopp" }).click();
+  await page.getByRole("button", { name: "Still" }).click();
+  const before = (await clicks(page)).length;
+  await page.getByRole("button", { name: "Abspielen" }).click();
+  await page.clock.runFor(6000);
+  expect((await tones(page)).length).toBe(0);
+  expect((await clicks(page)).length).toBe(before + 4);
+  expect((await curIds(page)).length).toBeGreaterThan(0);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("floetentrainer")!).settings.sound);
+  expect(saved).toBe("silent");
+});
+
+test("Stelle wiederholen: zwei Takte wählen, läuft in Schleife; schneller werden bis 100 %", async ({ page }) => {
+  await open(page, "#/lied/haenschen-klein");
+  await setTempo(page, 80);
+  const ramp = page.getByRole("button", { name: "Bei jedem Durchgang schneller werden" });
+  await expect(ramp).toBeHidden();
+  await page.getByRole("button", { name: "Wiederholen", exact: true }).click();
+  await expect(ramp).toBeVisible();
+  await tapBar(page, 2);
+  expect(await playing(page)).toBe(false);
+  await tapBar(page, 3);
+  await expect(page.locator("rect.takt.picked")).toHaveCount(2);
+  await ramp.click();
+  await page.getByRole("button", { name: "Abspielen" }).click();
+  const tl = (await lied(page))!;
+  expect(tl.bars.map((b) => b.index)).toEqual([2, 3]);
+  // vier Durchgänge: 80 → 85 → 90 → 95 %
+  const pct = () => page.evaluate(() => (window as unknown as { __lied: { percent(): number } }).__lied.percent());
+  await expect.poll(async () => {
+    await page.clock.runFor(1000);
+    return pct();
+  }, { timeout: 30_000 }).toBeGreaterThanOrEqual(95);
+  expect(await playing(page)).toBe(true);
+  await expect(page.getByTestId("status")).toContainText("Durchgang");
+  await expect.poll(async () => {
+    await page.clock.runFor(2000);
+    return pct();
+  }, { timeout: 30_000 }).toBe(100);
+  await page.clock.runFor(8000);
+  expect(await pct()).toBe(100); // nicht weiter als bis 100 %
+  // Wiederholen aus: Auswahl weg, Wiedergabe stoppt
+  await page.getByRole("button", { name: "Wiederholen", exact: true }).click();
+  expect(await playing(page)).toBe(false);
+  await expect(page.locator("rect.takt.picked")).toHaveCount(0);
+});
+
+test("Griff antippen: Fenster schwebt über den Noten, verschiebt nichts, schließt bei Tipp daneben", async ({ page }) => {
+  await open(page, "#/lied/alle-meine-entchen");
+  const grip = page.getByTestId("grip");
+  await expect(grip).toBeHidden();
+  const sysBefore = await page.locator(".score svg.sys").nth(1).boundingBox();
+  // erste Note: c² … zweite: d²
+  const head = page.locator('.score g[data-id] path.h').nth(1);
+  const hb = (await head.boundingBox())!;
+  await page.mouse.click(hb.x + hb.width / 2, hb.y + hb.height / 2);
+  await expect(grip).toBeVisible();
+  await expect(grip.locator(".flute")).toBeVisible();
+  await expect(grip).toContainText("Mehr zum Ton");
+  expect(await playing(page)).toBe(false); // ein Tipp auf die Note startet nichts
+  expect(await page.locator(".score svg.sys").nth(1).boundingBox()).toEqual(sysBefore);
+  const style = await grip.evaluate((el) => getComputedStyle(el).position);
+  expect(style).toBe("fixed");
+  // Tipp auf dieselbe Note schließt, Tipp auf eine andere zeigt deren Griff
+  await page.mouse.click(hb.x + hb.width / 2, hb.y + hb.height / 2);
+  await expect(grip).toBeHidden();
+  await page.mouse.click(hb.x + hb.width / 2, hb.y + hb.height / 2);
+  await expect(grip).toBeVisible();
+  // Tipp auf den Titel schließt
+  await page.locator(".songhead h1").click();
+  await expect(grip).toBeHidden();
+});
+
+test("Mitlauf: aktuelle Zeile im oberen Drittel, vergangene Zeilen blass", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await open(page, "#/lied/jingle-bells");
+  await page.getByRole("button", { name: "Abspielen" }).click();
+  const tl = (await lied(page))!;
+  // bis in die dritte Zeile
+  expect(await page.locator(".score svg.sys").count()).toBeGreaterThan(3);
+  const barInSys = await page.evaluate(() => {
+    const svgs = [...document.querySelectorAll(".score svg.sys")];
+    return Number(svgs[2].querySelector("rect.takt")!.getAttribute("data-bar"));
+  });
+  const q = tl.bars.find((b) => b.index === barInSys)!.start;
+  await page.clock.runFor(Math.ceil(((q * 60) / 104) * 1000) + 4000); // Jingle Bells: 104 Viertel/min, dazu Einzählen
+  await expect(page.locator(".score svg.sys").nth(0)).toHaveClass(/past/);
+  await expect(page.locator(".score svg.sys").nth(1)).toHaveClass(/prev/);
+  const r = (await page.locator(".score svg.sys").nth(2).boundingBox())!;
+  expect(r.y).toBeGreaterThan(40);
+  expect(r.y).toBeLessThan(740 * 0.45);
+  await page.getByRole("button", { name: "Stopp" }).click();
+  await expect(page.locator(".score svg.sys.past")).toHaveCount(0);
+});
+
+test("Lesemodus quer: schwebender Knopf startet, blendet sich beim Spielen aus und kommt per Tipp zurück", async ({ page }) => {
+  await page.setViewportSize({ width: 740, height: 360 });
+  await open(page, "#/lied/greensleeves");
+  await expect(page.locator(".player")).toBeHidden();
+  const fb = page.locator(".floatctl .playbtn");
+  await expect(fb).toBeVisible();
+  await fb.click();
+  expect(await playing(page)).toBe(true);
+  await page.clock.runFor(3000);
+  await expect(page.locator(".floatctl")).toHaveClass(/away/);
+  // Tippen auf die Noten holt den Knopf zurück, springt aber nicht
+  const n = (await lied(page))!.bars[0].index;
+  await tapBar(page, 3);
+  await expect(page.locator(".floatctl")).not.toHaveClass(/away/);
+  expect((await lied(page))!.bars[0].index).toBe(n);
+  await fb.click();
+  expect(await playing(page)).toBe(false);
+});
+
+test("Stern auf der Liedseite merkt den Favoriten; das Lied steht oben, nicht noch einmal unter „zuletzt gespielt“", async ({ page }) => {
+  await open(page, "#/lied/o-tannenbaum", { version: 3, app: "floetentrainer", recent: ["tourdion"] });
+  const star = page.locator(".songhead .favbtn");
+  await expect(star).toHaveAttribute("aria-pressed", "false");
+  await star.click();
+  await expect(star).toHaveAttribute("aria-pressed", "true");
+  const d = await page.evaluate(() => JSON.parse(localStorage.getItem("floetentrainer")!));
+  expect(d.songs["o-tannenbaum"].fav).toBe(true);
+  expect(d.recent[0]).toBe("o-tannenbaum");
+  await page.getByRole("link", { name: "Zurück" }).click();
+  await expect(page.getByTestId("favs").getByRole("link", { name: /O Tannenbaum/ })).toBeVisible();
+  await expect(page.getByTestId("recent").getByRole("link", { name: /O Tannenbaum/ })).toHaveCount(0);
+  await expect(page.getByTestId("recent").getByRole("link", { name: /Tourdion/ })).toBeVisible();
+});
+
+test("Wiederholen ohne gewählte Stelle: das ganze Lied läuft in Schleife", async ({ page }) => {
+  await open(page, "#/lied/alle-meine-entchen");
+  await page.getByRole("button", { name: "Wiederholen", exact: true }).click();
+  await page.getByRole("button", { name: "Abspielen" }).click();
+  const tl = (await lied(page))!;
+  const full = await page.evaluate(() => (window as unknown as { __lied: { full: Tl } }).__lied.full);
+  expect(tl.bars.map((b) => b.index)).toEqual(full.bars.map((b) => b.index));
+  await page.clock.runFor(Math.ceil(full.total * 682) + 4000); // ein Durchgang bei 88 Vierteln/min, dazu Einzählen
+  expect(await playing(page)).toBe(true);
+  await expect(page.getByTestId("status")).toContainText("Durchgang 2");
+});
+
+test("Notengröße: kleiner und größer, gemerkt; mehr Takte je Zeile, wenn kleiner", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await open(page, "#/lied/jingle-bells");
+  const systems = () => page.locator(".score svg.sys").count();
+  const n90 = await systems();
+  await page.getByRole("button", { name: "Noten kleiner" }).click();
+  await page.getByRole("button", { name: "Noten kleiner" }).click();
+  await expect.poll(systems).toBeLessThan(n90);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("floetentrainer")!).settings.zoom)).toBe(70);
+  for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Noten größer" }).click();
+  await expect.poll(systems).toBeGreaterThan(n90);
+  await page.reload();
+  await expect(page.locator("main.songpage")).toHaveAttribute("data-zoom", "120");
 });

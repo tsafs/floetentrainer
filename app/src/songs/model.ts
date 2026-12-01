@@ -232,6 +232,8 @@ export interface Song {
   time: TimeSig;
   /** Quellenangabe wie im Heft */
   credit: string;
+  /** Komponist (ABC: erstes C:-Feld; Heft-Lieder: aus ./tags.ts) */
+  composer?: string;
   /** Das Lied hat Text unter den Noten. */
   hasLyrics: boolean;
   /** weitere Strophen, je Strophe ihre Zeilen */

@@ -9,8 +9,7 @@
 // Wellenform dagegen viel. Das Anblasgeräusch ist für diese Messung stumm geschaltet (Rauschen hat
 // selbst Anteile dort), Klicks ebenfalls (ihr Einsatz ist absichtlich steil).
 import { expect, test } from "@playwright/test";
-import { sampleData } from "./seed";
-import { seed } from "./util";
+import { emptyData as sampleData, seed } from "./util";
 
 interface Result {
   peak: number;

@@ -1,22 +1,11 @@
 // Gemeinsame Bausteine der Oberfläche.
 
-import type { BandResult, BandSession } from "../srs/band";
-import type { Session, SessionResult } from "../srs/session";
 import type { AppData } from "../store/data";
 
 export interface Ctx {
   data: AppData;
   save(): void;
   go(hash: string): void;
-  today(): string;
-  session: Session | null;
-  /** Spielen: laufendes Notenband (docs/app-notenband.md) */
-  band: BandSession | null;
-  lastResult: SessionResult | BandResult | null;
-  /** Vom Stimmgerät/Spielen: Mikrofon-Fehler für die Hilfeseite */
-  micError: string | null;
-  /** Wohin nach erteilter Mikrofon-Erlaubnis */
-  micRetry: (() => Promise<unknown>) | null;
   saveFailed: boolean;
 }
 
@@ -45,6 +34,8 @@ export function pressGuard(root: HTMLElement): (e: Event, el: Element) => boolea
   return (e, el) => (e as MouseEvent).detail === 0 || pressed === el;
 }
 
+/** Doppelhäkchen für „kann ich“ */
+export const ICON_KNOWN = `<svg class="dck" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M2.6 11.8l4 4 8.2-9M9.4 15.2l.6.6 8.2-9" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 export const ICON_MENU = `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13" fill="none" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
 /**
@@ -60,7 +51,7 @@ export function topbar(title: string, back = "#/", menu = true): string {
   return `<header class="topbar"><a class="iconbtn" href="${back}" aria-label="Zurück">${ICON_BACK}</a><h1>${title}</h1>${menu ? menuSlot() : "<span></span>"}</header>`;
 }
 
-/** „1 Karte“ / „5 Karten“ */
+/** „1 Lied“ / „5 Lieder“ */
 export function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }

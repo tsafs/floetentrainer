@@ -4,8 +4,9 @@
 
 - **`heft/`** – Liederheft zum Ausdrucken (A4, schwarz-weiß): Grifftabelle, Noten lesen, erste Übungen,
   Tonleitern und Lieder. Das fertige PDF liegt in `heft/pdf/`.
-- **`app/`** – Übungs-App „Flötentrainer“ zum Notenlernen (Note → Name → Griff → Ton), läuft im Browser
-  und offline: <https://tsafs.github.io/floetentrainer/>
+- **`app/`** – App „Flötentrainer“: ein Liederbuch zum Ansehen, Vorspielen und Mitspielen der Lieder
+  (Favoriten, Rubriken, Mitlauf im Tempo, Stellen wiederholen, Griffe nachschlagen, eigene Lieder als ABC
+  oder MusicXML), läuft im Browser und offline: <https://tsafs.github.io/floetentrainer/>
 - **`docs/`** – Übergabe, Notizen, Auftrag und Entscheidungen zur Übungs-App.
 
 ## Heft neu bauen
@@ -34,7 +35,8 @@ npm run build    # fertige App in app/dist
 ```
 
 Bei jedem Push auf `main` baut ein GitHub-Actions-Workflow die App und veröffentlicht sie auf GitHub Pages.
-Alle Übungsdaten bleiben im Browser (localStorage); in den Einstellungen gibt es eine Sicherung als Datei.
+Alle Daten (Favoriten, Tempo je Lied, eigene Lieder) bleiben im Browser (localStorage); in den
+Einstellungen gibt es eine Sicherung als Datei.
 
 ## Rechte
 

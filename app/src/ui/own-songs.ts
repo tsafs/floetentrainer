@@ -1,17 +1,20 @@
 // Eigene Lieder in der Oberfläche: Seite „Lied hinzufügen“ (#/lied-hinzufuegen), Kasten auf der Liedseite
-// (Hinweise, Weggelassenes, Löschen) und die Seite für ein Lied, das sich nicht mehr lesen lässt.
+// (Hinweise, Weggelassenes, Merkmale ändern, Löschen) und die Seite für ein Lied, das sich nicht mehr lesen
+// lässt.
 //
-// Ablauf beim Hinzufügen: ABC-Datei wählen oder Text einfügen → „Noten lesen“ → gefundene Stücke
-// erscheinen mit Tonart, Taktart, Weggelassenem und Hinweisen zum Tonumfang; nicht lesbare Stücke
-// stehen darunter mit Zeile und Grund. Bei mehreren Stücken wählt sie aus (einzeln oder alle), dann
-// „Übernehmen“. Liegt ein Stück daneben, passt aber eine Oktave verschoben, ist „Eine Oktave höher/tiefer
-// setzen“ schon angehakt.
+// Ablauf beim Hinzufügen: ABC- oder MusicXML-Datei (.abc, .musicxml, .xml, .mxl) wählen oder Text einfügen →
+// „Noten lesen“ → gefundene Stücke erscheinen mit Tonart, Taktart, Weggelassenem und Hinweisen zum
+// Tonumfang; nicht lesbare Stücke stehen darunter mit Grund. Bei mehreren Stücken wählt sie aus (einzeln
+// oder alle). Darunter wählt sie Komponist, Rubriken und Stimmungen (gelten für alle gewählten Stücke),
+// dann „Übernehmen“. Liegt ein Stück daneben, passt aber eine Oktave verschoben, ist „Eine Oktave
+// höher/tiefer setzen“ schon angehakt.
 
-import type { OctaveShift } from "../store/data";
+import { COMPOSER_MAX, GENRES, MOODS, TITLE_MAX, type Genre, type Mood, type OctaveShift } from "../store/data";
+import { GENRE_LABEL, MOOD_LABEL } from "../songs/catalog";
 import { dayKey } from "../store/dates";
 import type { AbcTune } from "../songs/abc";
 import type { Song } from "../songs/model";
-import { addOwnSongs, decodeAbc, kb, LARGE_INPUT, ownSize, readImport, removeOwnSong, type ImportResult, type OwnEntry } from "../songs/own";
+import { addOwnSongs, kb, LARGE_INPUT, ownSize, readFileImport, readTextImport, removeOwnSong, type ImportResult, type OwnEntry } from "../songs/own";
 import { FLUTE_HIGH, FLUTE_LOW, type OutsideNote } from "../songs/range";
 import { esc, ICON_BACK, menuSlot, plural, type Ctx, type View } from "./common";
 
@@ -70,6 +73,50 @@ function rangeHtml(tune: AbcTune, i: number, shift: OctaveShift): string {
   return `<p class="note" data-testid="outside-${i}">Außerhalb der Sopranflöte (${RANGE_HTML}): ${outsideHtml(r.outside)}. Anhören lässt es sich trotzdem.</p>`;
 }
 
+// ---------------------------------------------------------------- Merkmale wählen
+
+interface MetaPick {
+  composer: string;
+  genres: Genre[];
+  moods: Mood[];
+}
+
+/** Komponist, Rubriken und Stimmungen als Eingabefeld und Chips */
+function metaHtml2(m: MetaPick, composerHint = ""): string {
+  const chips = <T extends string>(group: string, all: readonly T[], on: T[], label: Record<T, string>) =>
+    all.map((v) => `<button type="button" class="chip" data-mchip="${group}" data-v="${v}" aria-pressed="${on.includes(v)}">${esc(label[v])}</button>`).join("");
+  return (
+    `<div class="metapick" data-testid="meta">` +
+    `<label class="field"><span>Komponist oder Herkunft</span><input type="text" maxlength="${COMPOSER_MAX}" value="${esc(m.composer)}" placeholder="${esc(composerHint || "z. B. Volksweise")}" data-testid="meta-composer" autocomplete="off"></label>` +
+    `<p class="flab">Rubrik</p><div class="chips" role="group" aria-label="Rubrik">${chips("genres", GENRES, m.genres, GENRE_LABEL)}</div>` +
+    `<p class="flab">Stimmung</p><div class="chips" role="group" aria-label="Stimmung">${chips("moods", MOODS, m.moods, MOOD_LABEL)}</div>` +
+    `</div>`
+  );
+}
+
+/** Chips und Eingabefeld eines Merkmal-Blocks an m binden */
+function bindMeta(el: HTMLElement, m: MetaPick): void {
+  el.querySelectorAll<HTMLButtonElement>("[data-mchip]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const v = b.dataset.v!;
+      if (b.dataset.mchip === "genres") {
+        const set = new Set<string>(m.genres);
+        if (set.has(v)) set.delete(v);
+        else set.add(v);
+        m.genres = GENRES.filter((g) => set.has(g));
+      } else {
+        const set = new Set<string>(m.moods);
+        if (set.has(v)) set.delete(v);
+        else set.add(v);
+        m.moods = MOODS.filter((g) => set.has(g));
+      }
+      b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"));
+    }),
+  );
+  const inp = el.querySelector<HTMLInputElement>('[data-testid="meta-composer"]');
+  inp?.addEventListener("input", () => (m.composer = inp.value));
+}
+
 // ---------------------------------------------------------------- Seite „Lied hinzufügen“
 
 interface Source {
@@ -86,10 +133,11 @@ export const songAddView: View = (root, ctx) => {
   let shifts: OctaveShift[] = [];
   let pasted = "";
   let message: string | null = null;
+  let meta: MetaPick = { composer: "", genres: [], moods: [] };
 
-  const load = (name: string | null, text: string) => {
-    const res = readImport(text);
+  const load = (name: string | null, res: ImportResult) => {
     src = { name, res };
+    meta = { composer: "", genres: [], moods: [] };
     shifts = res.tunes.map((t) => (t.tune.range.shift ?? 0) as OctaveShift);
     chosen = new Set(res.tunes.length === 1 ? [0] : []);
     message = null;
@@ -99,11 +147,11 @@ export const songAddView: View = (root, ctx) => {
 
   const inputHtml = () => `
   <section class="addsrc">
-    <p class="help">Eigene Lieder kommen als ABC-Datei, wie sie zum Beispiel thesession.org oder abcnotation.com anbieten. Die App liest daraus eine einstimmige Melodie.</p>
-    <button class="big alt" data-act="file">ABC-Datei wählen</button>
-    <input type="file" accept=".abc,.txt,text/plain,text/vnd.abc" hidden data-testid="abc-file">
+    <p class="help">Eigene Lieder kommen als <b>MusicXML</b> (.musicxml, .mxl, .xml – zum Beispiel aus MuseScore oder einer Notenerkennungs-App wie Andromr, die Fotos von Noten liest) oder als <b>ABC</b> (.abc – zum Beispiel von thesession.org oder abcnotation.com). Die App liest daraus eine einstimmige Melodie.</p>
+    <button class="big alt" data-act="file">Datei wählen</button>
+    <input type="file" accept=".abc,.txt,.musicxml,.mxl,.xml,text/plain,text/vnd.abc,application/vnd.recordare.musicxml+xml,application/vnd.recordare.musicxml,application/xml,text/xml" hidden data-testid="abc-file">
     <p class="or">oder</p>
-    <label class="paste"><span>ABC-Text einfügen</span>
+    <label class="paste"><span>ABC- oder MusicXML-Text einfügen</span>
       <textarea rows="7" spellcheck="false" autocapitalize="off" autocomplete="off" data-testid="abc-text" placeholder="X:1&#10;T:Titel&#10;M:3/4&#10;L:1/4&#10;K:G&#10;G A B | c2 B | A3 |]">${esc(pasted)}</textarea>
     </label>
     <button class="big" data-act="read"${pasted.trim() ? "" : " disabled"}>Noten lesen</button>
@@ -120,10 +168,17 @@ export const songAddView: View = (root, ctx) => {
         : `<div class="pk one"><span class="pt">${head}</span></div>`) +
       `<div class="pd">` +
       (tune.omitted.length ? `<p class="note" data-testid="omitted-${i}">Weggelassen: ${tune.omitted.map(esc).join(", ")}.</p>` : "") +
+      `<p class="note soft">Umfang ${pitchHtml(tune.song.range.low)}–${pitchHtml(tune.song.range.high)} · ${tune.song.notes.length} Noten · ${tune.song.bars.length} Takte</p>` +
       (tune.hints.length ? `<p class="note">Hinweis: ${tune.hints.map(esc).join("; ")}.</p>` : "") +
       rangeHtml(tune, i, shifts[i]) +
       `</div></li>`
     );
+  };
+
+  /** Komponist aus der Datei (C:-Feld bzw. MusicXML), wenn alle gewählten Stücke denselben haben */
+  const composerGuess = () => {
+    const cs = new Set(src!.res.tunes.map((t) => t.tune.song.composer ?? ""));
+    return cs.size === 1 ? [...cs][0] : "";
   };
 
   const resultHtml = () => {
@@ -152,6 +207,7 @@ export const songAddView: View = (root, ctx) => {
     }
     ${n ? `<ul class="picks">${res.tunes.map((_, i) => tuneHtml(i)).join("")}</ul>` : ""}
     ${errs}
+    ${n ? `<h3 class="metah">Einordnen</h3>${metaHtml2(meta, composerGuess())}` : ""}
     ${n ? `<button class="big" data-act="take"${k ? "" : " disabled"}>${k > 1 ? `${k} Lieder übernehmen` : "Lied übernehmen"}</button>` : ""}
     ${message ? `<p class="msg err" data-testid="msg">${esc(message)}</p>` : ""}
   </section>`;
@@ -160,7 +216,7 @@ export const songAddView: View = (root, ctx) => {
   function render() {
     root.innerHTML = `
 <main class="screen page songadd">
-  <header class="topbar"><a class="iconbtn" href="#/lieder" aria-label="Zurück">${ICON_BACK}</a><h1>Lied hinzufügen</h1>${menuSlot()}</header>
+  <header class="topbar"><a class="iconbtn" href="#/" aria-label="Zurück">${ICON_BACK}</a><h1>Lied hinzufügen</h1>${menuSlot()}</header>
   ${src ? resultHtml() : inputHtml()}
 </main>`;
     bind();
@@ -175,14 +231,14 @@ export const songAddView: View = (root, ctx) => {
     file?.addEventListener("change", async () => {
       const f = file.files?.[0];
       if (!f) return;
-      load(f.name, decodeAbc(await f.arrayBuffer()));
+      load(f.name, await readFileImport(new Uint8Array(await f.arrayBuffer())));
     });
     ta?.addEventListener("input", () => {
       pasted = ta.value;
       if (readBtn) readBtn.disabled = !pasted.trim();
     });
     on("read", () => {
-      if (pasted.trim()) load(null, pasted);
+      if (pasted.trim()) load(null, readTextImport(pasted));
     });
     on("again", () => {
       src = null;
@@ -210,13 +266,18 @@ export const songAddView: View = (root, ctx) => {
         shifts[i] = cb.checked ? (src!.res.tunes[i].tune.range.shift ?? 0) : 0;
       }),
     );
+    const metaEl = root.querySelector<HTMLElement>(".metapick");
+    if (metaEl) bindMeta(metaEl, meta);
     on("take", () => take());
   }
 
   function take() {
     if (!src || !chosen.size) return;
     const items = src.res.tunes;
-    const picks = [...chosen].sort((a, b) => a - b).map((i) => ({ item: items[i], shift: shifts[i] }));
+    const composer = (meta.composer.trim() || composerGuess()).slice(0, COMPOSER_MAX);
+    const picks = [...chosen]
+      .sort((a, b) => a - b)
+      .map((i) => ({ item: items[i], shift: shifts[i], meta: { composer: meta.composer.trim() ? composer : "", genres: meta.genres, moods: meta.moods } }));
     const before = ctx.data.ownSongs.length;
     const added = addOwnSongs(ctx.data, picks);
     ctx.save();
@@ -232,8 +293,8 @@ export const songAddView: View = (root, ctx) => {
     // speichern – der Seitenwechsel über die Adresse kommt erst danach.
     src = null;
     chosen = new Set();
-    setListNote(added.length === 1 ? `„${added[0].title}“ ist jetzt in deiner Liederliste.` : `${added.length} Lieder sind jetzt in deiner Liederliste.`);
-    ctx.go("#/lieder");
+    setListNote(added.length === 1 ? `„${added[0].title}“ ist jetzt in deinem Liederbuch.` : `${added.length} Lieder sind jetzt in deinem Liederbuch.`);
+    ctx.go("#/");
   }
 
   render();
@@ -245,8 +306,9 @@ export const songAddView: View = (root, ctx) => {
  * Kasten „Eigenes Lied“ unter den Noten: wann eingelesen, Weggelassenes, Hinweise, Löschen (mit
  * Bestätigung in der Seite). onDelete wird vor dem Löschen aufgerufen (z. B. Wiedergabe beenden).
  */
-export function mountOwnBox(el: HTMLElement, ctx: Ctx, entry: OwnEntry, onDelete: () => void = () => {}): void {
+export function mountOwnBox(el: HTMLElement, ctx: Ctx, entry: OwnEntry, onDelete: () => void = () => {}, onChange: () => void = () => {}): void {
   let confirm = false;
+  let editing: (MetaPick & { title: string }) | null = null;
   const o = entry.stored;
   const title = entry.song?.title ?? (o.title || "Ohne Titel");
   const draw = () => {
@@ -261,12 +323,43 @@ export function mountOwnBox(el: HTMLElement, ctx: Ctx, entry: OwnEntry, onDelete
       const out = outsideOf(song);
       if (out.length) lines.push(`<p>Außerhalb der Sopranflöte (${RANGE_HTML}): ${outsideHtml(out)}.</p>`);
     }
+    const tags = [...o.genres.map((g) => GENRE_LABEL[g]), ...o.moods.map((m) => MOOD_LABEL[m])];
+    if (!editing) lines.push(`<p data-testid="own-tags">${tags.length ? `Eingeordnet: ${tags.map(esc).join(", ")}` : "Noch nicht eingeordnet."}</p>`);
     el.innerHTML =
       `<div class="ownnotes">${lines.join("")}</div>` +
+      (editing
+        ? `<div class="ownedit"><label class="field"><span>Titel</span><input type="text" maxlength="${TITLE_MAX}" value="${esc(editing.title)}" data-testid="meta-title" autocomplete="off"></label>${metaHtml2(editing, entry.song?.composer ?? "")}<div class="btnrow"><button class="big" data-act="edit-ok">Übernehmen</button><button class="big alt" data-act="edit-no">Abbrechen</button></div></div>`
+        : `<button class="big alt" data-act="edit">Titel und Einordnung ändern</button>`) +
       (confirm
         ? `<div class="confirm"><p>„${esc(title)}“ wirklich löschen? Das gemerkte Tempo geht mit verloren.</p><div class="btnrow"><button class="big danger" data-act="del-yes">Ja, löschen</button><button class="big alt" data-act="del-no">Abbrechen</button></div></div>`
         : `<button class="big alt" data-act="del">Lied löschen</button>`);
     const on = (act: string, fn: () => void) => el.querySelector(`[data-act="${act}"]`)?.addEventListener("click", fn);
+    const ed = el.querySelector<HTMLElement>(".ownedit");
+    if (ed && editing) {
+      bindMeta(ed, editing);
+      const ti = ed.querySelector<HTMLInputElement>('[data-testid="meta-title"]')!;
+      ti.addEventListener("input", () => (editing!.title = ti.value));
+    }
+    on("edit", () => {
+      editing = { title: title, composer: o.composer, genres: [...o.genres], moods: [...o.moods] };
+      draw();
+      el.querySelector<HTMLElement>(".ownedit")?.scrollIntoView?.({ block: "nearest" });
+    });
+    on("edit-no", () => {
+      editing = null;
+      draw();
+    });
+    on("edit-ok", () => {
+      if (!editing) return;
+      const t = editing.title.trim().slice(0, TITLE_MAX);
+      if (t) o.title = t;
+      o.composer = editing.composer.trim().slice(0, COMPOSER_MAX);
+      o.genres = editing.genres;
+      o.moods = editing.moods;
+      editing = null;
+      ctx.save();
+      onChange();
+    });
     on("del", () => {
       confirm = true;
       draw();
@@ -281,7 +374,7 @@ export function mountOwnBox(el: HTMLElement, ctx: Ctx, entry: OwnEntry, onDelete
       removeOwnSong(ctx.data, o.id);
       ctx.save();
       setListNote(`„${title}“ wurde gelöscht.`);
-      ctx.go("#/lieder");
+      ctx.go("#/");
     });
   };
   draw();
@@ -309,7 +402,7 @@ export function brokenSongPage(root: HTMLElement, ctx: Ctx, entry: OwnEntry): vo
   const title = entry.stored.title || "Eigenes Lied";
   root.innerHTML = `
 <main class="screen page songbroken" data-song="${esc(entry.stored.id)}">
-  <header class="topbar"><a class="iconbtn" href="#/lieder" aria-label="Zurück">${ICON_BACK}</a><h1>${esc(title)}</h1>${menuSlot()}</header>
+  <header class="topbar"><a class="iconbtn" href="#/" aria-label="Zurück">${ICON_BACK}</a><h1>${esc(title)}</h1>${menuSlot()}</header>
   <p class="help">Dieses Lied lässt sich zurzeit nicht lesen. Es ist weiter gespeichert und in der Sicherung enthalten – eine spätere Fassung der App kann es vielleicht wieder lesen.</p>
   <p class="note" data-testid="own-error">${esc(entry.error ?? "")}</p>
   <section class="ownbox"></section>

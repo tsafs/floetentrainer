@@ -111,9 +111,9 @@ export interface PlayOptions {
   /** Bereich endlos wiederholen (Standard: nein); live mit setLoop. Eingezählt wird nur einmal. */
   loop?: boolean;
   /**
-   * Melodie (Standard: true = volle Lautstärke). false: keine Töne, nur Einzählen und Klicks – für das
-   * Mitspielen mit Mikrofon, das sonst das Handy mithören würde. Eine Zahl (0–1): die Melodie leiser,
-   * Klicks unverändert (Mitspielen mit Kopfhörern). Markierung und onEnd laufen in jedem Fall.
+   * Melodie (Standard: true = volle Lautstärke). false: keine Töne, nur Einzählen und Klicks – für die
+   * Klangwahl „nur Metronom“ bzw. „still“ auf der Liedseite. Eine Zahl (0–1): die Melodie leiser, Klicks
+   * unverändert. Markierung und onEnd laufen in jedem Fall.
    */
   melody?: boolean | number;
   /** wird aufgerufen, wenn sich Ton, Takt, Zählzeit oder Durchgang ändern */

@@ -1,7 +1,6 @@
 // Schalter für die Darstellung: wie das Handy, immer hell, immer dunkel.
 import { expect, test, type Page } from "@playwright/test";
-import { sampleData } from "./seed";
-import { seed, stored } from "./util";
+import { emptyData as sampleData, seed, stored } from "./util";
 
 const PAPER = "rgb(251, 246, 234)";
 const DARK = "rgb(30, 26, 22)";
