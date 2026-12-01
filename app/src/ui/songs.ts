@@ -82,7 +82,6 @@ const ICON_NOTE = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="
 const ICON_MUTE = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 9h3.3L11 5.2v13.6L6.8 15H3.5z" fill="none" stroke-width="1.4" stroke-linejoin="round"/><path d="M15 9.5l5 5M20 9.5l-5 5" fill="none" stroke-width="1.4" stroke-linecap="round"/></svg>`;
 const ICON_LOOP = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5V11a4 4 0 0 1 4-4h9.5M15.6 4.2 18.5 7l-2.9 2.8M19 11.5V13a4 4 0 0 1-4 4H5.5M8.4 19.8 5.5 17l2.9-2.8" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const ICON_RAMP = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18.5h16" fill="none" stroke-width="1.3" stroke-linecap="round"/><path d="M5 16l4.5-3.5 3.5 2 6-6.5M15 8h4v4" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const ICON_INFO = `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.6" fill="none" stroke-width="1.4"/><path d="M10 9v5" fill="none" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="6.3" r="1.05" stroke="none"/></svg>`;
 const ICON_ZOOM_OUT = `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.6" cy="8.6" r="5.6" fill="none" stroke-width="1.4"/><path d="M12.8 12.8l4.4 4.4M6 8.6h5.2" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 const ICON_ZOOM_IN = `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.6" cy="8.6" r="5.6" fill="none" stroke-width="1.4"/><path d="M12.8 12.8l4.4 4.4M6 8.6h5.2M8.6 6v5.2" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 const ICON_STAR = `<svg class="star" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 2.6l2.55 5.36 5.86.74-4.3 4.05 1.1 5.8L11 15.73l-5.2 2.82 1.1-5.8-4.3-4.05 5.86-.74z" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
@@ -163,8 +162,6 @@ export const songView: View = (root, ctx) => {
     ${menuSlot()}
   </header>
   <div class="scoretools">
-    <button class="iconbtn sm" data-act="info" aria-label="Hinweise zur Bedienung" aria-expanded="false" title="Hinweise">${ICON_INFO}</button>
-    <p class="hint" data-testid="hint" role="status" hidden></p>
     <div class="zoom" role="group" aria-label="Notengröße">
       <button class="iconbtn sm" data-act="smaller" aria-label="Noten kleiner" title="Noten kleiner">${ICON_ZOOM_OUT}</button>
       <button class="iconbtn sm" data-act="bigger" aria-label="Noten größer" title="Noten größer">${ICON_ZOOM_IN}</button>
@@ -203,7 +200,6 @@ export const songView: View = (root, ctx) => {
 </main>`;
   const main = root.querySelector("main") as HTMLElement;
   const box = main.querySelector(".scorebox") as HTMLElement;
-  const hint = main.querySelector(".hint") as HTMLElement;
   const player = main.querySelector(".player") as HTMLElement;
   const pname = main.querySelector(".pname") as HTMLElement;
   const pcount = main.querySelector(".pcount") as HTMLElement;
@@ -214,7 +210,7 @@ export const songView: View = (root, ctx) => {
   const loopBtn = main.querySelector('[data-act="loop"]') as HTMLButtonElement;
   const rampBtn = main.querySelector('[data-act="ramp"]') as HTMLButtonElement;
   const tempoOut = main.querySelector(".tempo output") as HTMLOutputElement;
-  const infoBtn = main.querySelector('[data-act="info"]') as HTMLButtonElement;
+
   const gripCard = main.querySelector(".gripcard") as HTMLElement;
 
   // ------------------------------------------------------------ Zustand
@@ -285,35 +281,6 @@ export const songView: View = (root, ctx) => {
     pname.innerHTML = n ? nameHtml(n.pitch.id) : "";
   };
 
-  /** Hinweistext je nach Lage (erscheint nur auf Wunsch über ⓘ oder kurz nach einem Wechsel beim Wiederholen) */
-  const hintText = () => {
-    if (looping) {
-      return !section
-        ? "Das ganze Lied wird wiederholt. Für eine Stelle: ersten Takt antippen, dann den letzten. „schneller“: bei jedem Durchgang 5 % schneller, bis 100 %."
-        : extendable
-          ? "Tippe den letzten Takt der Stelle an – oder starte gleich mit diesem einen Takt."
-          : `Takt ${section.from + 1}${section.to > section.from ? `–${section.to + 1}` : ""} wird wiederholt. Ein neuer Tipp wählt eine neue Stelle.`;
-    }
-    return "Takt antippen: ab dort spielen (mit Einzählen). Note antippen: Griff sehen. Unten: Klang (Melodie, Metronom, still), Tempo und Wiederholen.";
-  };
-  let hintTimer = 0;
-  /** Hinweis für ein paar Sekunden zeigen */
-  const flashHint = (ms = 7000) => {
-    hint.textContent = hintText();
-    hint.hidden = false;
-    infoBtn.setAttribute("aria-expanded", "true");
-    window.clearTimeout(hintTimer);
-    hintTimer = window.setTimeout(hideHint, ms);
-  };
-  function hideHint() {
-    window.clearTimeout(hintTimer);
-    hint.hidden = true;
-    infoBtn.setAttribute("aria-expanded", "false");
-  }
-  const updateHint = () => {
-    if (!hint.hidden) hint.textContent = hintText();
-  };
-  infoBtn.addEventListener("click", () => (hint.hidden ? flashHint() : hideHint()));
 
   const updateStatus = () => {
     const parts: string[] = [];
@@ -510,8 +477,6 @@ export const songView: View = (root, ctx) => {
     main.classList.toggle("looping", on);
     if (playingTl) stop();
     markBars();
-    if (on) flashHint(9000);
-    else hideHint();
   };
   loopBtn.addEventListener("click", () => setLooping(!looping));
   rampBtn.addEventListener("click", () => {
@@ -625,7 +590,6 @@ export const songView: View = (root, ctx) => {
       }
       if (playingTl) stop();
       markBars();
-      flashHint();
       return;
     }
     // ab hier, immer mit Einzählen (auch während des Spielens)
@@ -717,14 +681,12 @@ export const songView: View = (root, ctx) => {
     );
   draw();
   resetUi();
-  updateHint();
   // Für automatische Tests
   (window as unknown as { __lied: unknown }).__lied = { song, full, player: songPlayer, timeline: () => playingTl, percent: () => percent };
 
   return () => {
     stop();
     hideGrip();
-    hideHint();
     press = null;
     ro.disconnect();
     window.clearTimeout(floatTimer);

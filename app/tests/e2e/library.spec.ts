@@ -126,10 +126,10 @@ test("Zurück von einem Lied: an derselben Stelle der Liste", async ({ page }) =
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
 });
 
-test("zuletzt gespielt: die letzten drei, neueste zuerst", async ({ page }) => {
-  await seed(page, { ...emptyData(), recent: ["tourdion", "greensleeves", "musette", "o-tannenbaum"] });
+test("zuletzt gespielt: die letzten drei, neueste zuerst, ohne Favoriten", async ({ page }) => {
+  await seed(page, { ...emptyData(), recent: ["tourdion", "greensleeves", "musette", "o-tannenbaum", "musette"], songs: { greensleeves: { fav: true } } });
   await page.goto("./");
-  await expect(page.getByTestId("recent").locator("li .st")).toHaveText(["Tourdion", "Greensleeves", "Musette"]);
+  await expect(page.getByTestId("recent").locator("li .st")).toHaveText(["Tourdion", "Musette", "O Tannenbaum"]);
 });
 
 test("Querformat: das Liederbuch läuft über die volle Breite in einer Spalte", async ({ page }) => {

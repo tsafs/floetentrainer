@@ -22,7 +22,7 @@ mit Mikrofon. Ziel: Lieder digital sammeln, ansehen, vorspielen lassen und dazu 
 - Einstellungen: Darstellung, Sicherung, Zurücksetzen.
 
 ## Liederbuch (Startseite)
-- Oben **Favoriten** (Stern auf der Liedseite und in jeder Zeile) und **zuletzt gespielt** (die letzten drei).
+- Oben **Favoriten** (Stern auf der Liedseite und in jeder Zeile) und **zuletzt gespielt** (die letzten drei, ohne Favoriten – die stehen schon oben).
 - Darunter alle Lieder; Suchfeld (Titel, Komponist).
 - **Filter-Chips** (mehrere wählbar, innerhalb einer Gruppe „oder“, zwischen Gruppen „und“):
   - Rubrik: Weihnachten, Kinderlieder, Jahreszeiten & Natur, Feste & Geburtstag, Volkslieder, Tänze,
@@ -47,8 +47,7 @@ mit Mikrofon. Ziel: Lieder digital sammeln, ansehen, vorspielen lassen und dazu 
 - **Tempo** mit − und + in 5-%-Schritten (50–120 %), Anzeige „♩ = 84“ und Prozent; gemerkt je Lied.
 - **Notengröße** mit Lupe − / + über den Noten (60–140 % in 10-%-Schritten, Standard 90 %), gilt für alle
   Lieder (`settings.zoom`). Kleinere Noten bekommen kleineren Liedtext (nicht unter 12 px).
-- **Hinweise** stehen nicht dauernd da: ⓘ über den Noten zeigt sie ein paar Sekunden lang; beim Wiederholen
-  erscheinen sie kurz von selbst.
+- **Keine Hinweistexte** auf der Liedseite (auch kein ⓘ, Nachsteuerung 01.12.2026).
 - Kopfzeile: Komponist, Tonart, Taktart und Grundtempo in einer Zeile (zu lange Komponistennamen werden
   gekürzt). „Volksweise“ heißt: überlieferte Melodie, Komponist unbekannt.
 - **Einzählen** immer, auch wenn ein Takt angetippt wird (auch während des Abspielens).

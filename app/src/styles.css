@@ -949,12 +949,12 @@ ul.songs li + li {
 .songhead .ttl {
   min-width: 0;
 }
-/* Leiste über den Noten: Hinweise (ⓘ) links, Notengröße rechts */
+/* Leiste über den Noten: Notengröße rechts */
 .scoretools {
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   margin: -6px -8px -4px;
 }
 .iconbtn.sm {
@@ -976,26 +976,6 @@ ul.songs li + li {
 }
 .scoretools .zoom {
   display: flex;
-}
-.songpage .hint {
-  position: absolute;
-  z-index: 7;
-  top: 38px;
-  left: 8px;
-  right: 8px;
-  padding: 10px 14px;
-  background: var(--btn);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 6px 20px rgba(30, 20, 10, 0.14);
-  font-size: 0.95rem;
-  font-style: italic;
-  color: var(--ink);
-  line-height: 1.35;
-  animation: grip-in 0.14s ease-out;
-}
-.songpage .hint[hidden] {
-  display: none;
 }
 .scorebox {
   -webkit-user-select: none;
@@ -1163,6 +1143,7 @@ ul.songs li + li {
 .pinfo {
   grid-area: info;
   display: flex;
+  justify-content: center;
   align-items: baseline;
   gap: 2px 12px;
   min-height: 24px;
@@ -1191,7 +1172,7 @@ ul.songs li + li {
   font-weight: 500;
 }
 .pstat {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   font-style: italic;
   color: var(--soft);
@@ -1272,9 +1253,6 @@ ul.songs li + li {
 }
 .songpage.playing .scorebox svg.sys.past {
   opacity: 0.22;
-}
-.songpage.looping .hint {
-  color: var(--mark);
 }
 
 /* Griff-Fenster: schwebt über den Noten, verschiebt nichts */

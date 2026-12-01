@@ -118,7 +118,7 @@ export const libraryView: View = (root, ctx) => {
   const favs = all.filter((e) => e.fav).sort((a, b) => a.title.localeCompare(b.title, "de"));
   const recent = ctx.data.recent
     .map((id) => byId.get(id))
-    .filter((e): e is CatalogEntry => !!e)
+    .filter((e): e is CatalogEntry => !!e && !e.fav) // Favoriten stehen schon oben
     .slice(0, 3);
 
   root.innerHTML = `

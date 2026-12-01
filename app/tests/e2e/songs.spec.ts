@@ -275,12 +275,8 @@ test("Metronom: Klicks während des ganzen Lieds im Takt", async ({ page }) => {
 
 test("Takt antippen spielt ab diesem Takt (mit Einzählen), bis zum Ende, ohne Schleife", async ({ page }) => {
   await open(page, "#/lied/haenschen-klein");
-  // der Hinweis steht nicht dauernd da, nur auf Wunsch über ⓘ
-  await expect(page.getByTestId("hint")).toBeHidden();
-  await page.getByRole("button", { name: "Hinweise zur Bedienung" }).click();
-  await expect(page.getByTestId("hint")).toContainText("Takt antippen: ab dort spielen");
-  await page.clock.runFor(8000);
-  await expect(page.getByTestId("hint")).toBeHidden();
+  // kein Hinweistext auf der Seite
+  await expect(page.getByTestId("hint")).toHaveCount(0);
   await tapBar(page, 4);
   expect(await playing(page)).toBe(true);
   await expect(page.locator('rect.takt[data-bar="4"]')).toHaveClass(/from/);
@@ -454,13 +450,11 @@ test("Stelle wiederholen: zwei Takte wählen, läuft in Schleife; schneller werd
   const ramp = page.getByRole("button", { name: "Bei jedem Durchgang schneller werden" });
   await expect(ramp).toBeHidden();
   await page.getByRole("button", { name: "Wiederholen", exact: true }).click();
-  await expect(page.getByTestId("hint")).toContainText("Das ganze Lied wird wiederholt");
   await expect(ramp).toBeVisible();
   await tapBar(page, 2);
   expect(await playing(page)).toBe(false);
   await tapBar(page, 3);
   await expect(page.locator("rect.takt.picked")).toHaveCount(2);
-  await expect(page.getByTestId("hint")).toContainText("Takt 3–4 wird wiederholt");
   await ramp.click();
   await page.getByRole("button", { name: "Abspielen" }).click();
   const tl = (await lied(page))!;
@@ -552,8 +546,8 @@ test("Lesemodus quer: schwebender Knopf startet, blendet sich beim Spielen aus u
   expect(await playing(page)).toBe(false);
 });
 
-test("Stern auf der Liedseite merkt den Favoriten; das Lied steht unter „zuletzt gespielt“", async ({ page }) => {
-  await open(page, "#/lied/o-tannenbaum");
+test("Stern auf der Liedseite merkt den Favoriten; das Lied steht oben, nicht noch einmal unter „zuletzt gespielt“", async ({ page }) => {
+  await open(page, "#/lied/o-tannenbaum", { version: 3, app: "floetentrainer", recent: ["tourdion"] });
   const star = page.locator(".songhead .favbtn");
   await expect(star).toHaveAttribute("aria-pressed", "false");
   await star.click();
@@ -563,7 +557,8 @@ test("Stern auf der Liedseite merkt den Favoriten; das Lied steht unter „zulet
   expect(d.recent[0]).toBe("o-tannenbaum");
   await page.getByRole("link", { name: "Zurück" }).click();
   await expect(page.getByTestId("favs").getByRole("link", { name: /O Tannenbaum/ })).toBeVisible();
-  await expect(page.getByTestId("recent").getByRole("link", { name: /O Tannenbaum/ })).toBeVisible();
+  await expect(page.getByTestId("recent").getByRole("link", { name: /O Tannenbaum/ })).toHaveCount(0);
+  await expect(page.getByTestId("recent").getByRole("link", { name: /Tourdion/ })).toBeVisible();
 });
 
 test("Wiederholen ohne gewählte Stelle: das ganze Lied läuft in Schleife", async ({ page }) => {
