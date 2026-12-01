@@ -21,7 +21,7 @@ const xml = readFileSync(fileURLToPath(new URL("../unit/xml/test-lied.musicxml",
 const DATA = {
   version: 3,
   app: "floetentrainer",
-  songs: { "jingle-bells": { fav: true }, greensleeves: { fav: true }, "o-tannenbaum": { fav: true }, tourdion: { fav: true } },
+  songs: { "jingle-bells": { fav: true, known: true }, greensleeves: { fav: true }, "o-tannenbaum": { fav: true, known: true }, tourdion: { fav: true }, "alle-meine-entchen": { known: true }, "malle-symen": { known: true } },
   recent: ["malle-symen", "o-tannenbaum", "the-water-is-wide"],
   ownSongs: [{ id: "xml-test-lied", title: "Test & Lied", format: "musicxml", source: xml, number: null, index: 0, shift: 0, added: Date.UTC(2026, 11, 1), composer: "", genres: ["kinder"], moods: ["froehlich"] }],
 };

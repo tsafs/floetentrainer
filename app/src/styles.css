@@ -915,18 +915,26 @@ ul.songs li + li {
   padding-bottom: calc(var(--ph, 140px) + 36px);
 }
 .songhead {
-  grid-template-columns: auto 1fr auto auto;
+  grid-template-columns: auto 1fr auto auto auto;
   gap: 4px 6px;
   align-items: start;
   margin-bottom: 0;
 }
+/* Hochformat: Titel neben Zurück, Häkchen, Stern und Menü; die Infozeile darunter über die volle Breite */
 .songhead .ttl {
-  padding-top: 6px;
-  display: grid;
-  gap: 3px;
+  display: contents;
 }
 .songhead h1 {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
   font-size: 1.5rem;
+  min-width: 0;
+}
+.songhead .meta {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  margin-top: -8px;
 }
 .songhead .meta {
   display: flex;
@@ -1332,10 +1340,19 @@ ul.songs li + li {
     font-size: 1.2rem;
   }
   .songpage .songhead .ttl {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
     display: flex;
     align-items: baseline;
     gap: 12px;
     padding-top: 10px;
+  }
+  .songpage .songhead h1,
+  .songpage .songhead .meta {
+    grid-column: auto;
+    grid-row: auto;
+    margin-top: 0;
   }
   .songpage .songhead .meta {
     font-size: 0.85rem;
@@ -1953,4 +1970,31 @@ ul.tiles {
 }
 .listbox.by-composer .songrow .cmp {
   display: none;
+}
+
+/* „Kann ich“: Doppelhäkchen links neben dem Stern */
+.knownbtn {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--ghost);
+}
+.knownbtn svg {
+  stroke: currentColor;
+}
+.knownbtn[aria-pressed="true"] {
+  color: var(--ok);
+}
+.knownbtn[aria-pressed="true"] svg path {
+  stroke-width: 2.1;
+}
+.songhead .knownbtn {
+  margin-top: 2px;
+  width: 44px;
+  height: 44px;
+}
+.songrow .knownbtn {
+  margin-right: -6px;
 }

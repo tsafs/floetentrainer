@@ -36,7 +36,8 @@ mit Mikrofon. Ziel: Lieder digital sammeln, ansehen, vorspielen lassen und dazu 
 - **Schwierigkeit** gibt es nicht mehr (Nachsteuerung 01.12.2026): eine automatische Schätzung war zu grob und
   subjektiv; der Tonumfang steht in jeder Zeile.
 - **Tempo-Einordnung** aus dem Grundtempo: unter 76 Schlägen langsam, unter 100 mittel, sonst schnell.
-- Jede Zeile (kompakt): Titel, Komponist, Tonumfang (z. B. „d¹–e²“), Stern. Favoriten oben als schmale Kärtchen nur mit Titel.
+- Jede Zeile (kompakt): Titel, Komponist, Tonumfang (z. B. „d¹–e²“), Doppelhäkchen „kann ich“, Stern.
+- **„Kann ich“** (Doppelhäkchen links neben dem Stern, in der Liste und auf der Liedseite): markiert Lieder, die sie geübt hat und spielen kann (`songs[id].known`, ohne Versionssprung). Filter „kann ich“ / „noch nicht“ neben „nur Favoriten“. Favoriten oben als schmale Kärtchen nur mit Titel.
 - Zurück von einem Lied (Zurück-Pfeil oder Zurück-Geste): Liste steht an derselben Stelle (Scrollstand, Filter, Suche bleiben).
 - Merkmale der Heft-Lieder stehen in `app/src/songs/catalog.ts` (`HEFT_META`; ein Test prüft, dass jedes Lied welche hat); eigene Lieder bekommen sie beim Hinzufügen
   und lassen sich auf der Liedseite ändern.
@@ -69,7 +70,7 @@ Lieder bleiben. Eine ältere App lehnt Version 3 ab und überschreibt nichts.
 ```
 { version: 3, app: "floetentrainer",
   settings: { theme, sound: "melody" | "click" | "silent", zoom },
-  songs: { <kennung>: { tempo?, fav? } },
+  songs: { <kennung>: { tempo?, fav?, known? } },
   recent: [<kennung>, …]   // höchstens 10, neueste zuerst
   ownSongs: [{ id, title, format: "abc" | "musicxml", source, number, index, shift, added,
                composer?, genres: [...], moods: [...] }] }

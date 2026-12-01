@@ -26,8 +26,8 @@ import type { NoteEvent, Song } from "../songs/model";
 import { ownEntryById } from "../songs/own";
 import { baseTempo, clampPercent, secPerQuarter, TEMPO_MAX, TEMPO_MIN } from "../songs/tempo";
 import { buildTimeline, fromBarTimeline, sectionTimeline, type Timeline } from "../songs/timeline";
-import { isFav, markRecent, toggleFav, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, type Sound } from "../store/data";
-import { esc, ICON_BACK, menuSlot, type View } from "./common";
+import { isFav, isKnown, markRecent, toggleFav, toggleKnown, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, type Sound } from "../store/data";
+import { esc, ICON_BACK, ICON_KNOWN, menuSlot, type View } from "./common";
 import { brokenSongPage, mountOwnBox } from "./own-songs";
 import { Playhead } from "./playhead";
 
@@ -158,6 +158,7 @@ export const songView: View = (root, ctx) => {
       <h1>${esc(song.title)}</h1>
       <p class="meta">${composer ? `<span class="cmp" title="${composer === "Volksweise" ? "Volksweise: überlieferte Melodie, Komponist unbekannt" : esc(composer)}">${esc(composer)}</span><span class="sep">·</span>` : ""}<span class="rest">${song.subtitle ? `${esc(song.subtitle)} · ` : ""}${esc(song.keyName)} · <span class="ts">${song.time.num}/${song.time.den}</span> · ${tempoMark(song, 100)}</span></p>
     </div>
+    <button class="iconbtn knownbtn" data-act="known" aria-pressed="${isKnown(ctx.data, song.id)}" aria-label="Kann ich" title="Kann ich">${ICON_KNOWN}</button>
     <button class="iconbtn favbtn" data-act="fav" aria-pressed="${isFav(ctx.data, song.id)}" aria-label="Favorit">${ICON_STAR}</button>
     ${menuSlot()}
   </header>
@@ -516,6 +517,11 @@ export const songView: View = (root, ctx) => {
   showZoom();
   showTempo();
 
+  main.querySelector('[data-act="known"]')!.addEventListener("click", (e) => {
+    const on = toggleKnown(ctx.data, song.id);
+    ctx.save();
+    (e.currentTarget as HTMLElement).setAttribute("aria-pressed", String(on));
+  });
   main.querySelector('[data-act="fav"]')!.addEventListener("click", (e) => {
     const on = toggleFav(ctx.data, song.id);
     ctx.save();

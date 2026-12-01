@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { arrange, catalog, composerKey, emptyFilter, fold, HEFT_META, matches, tempoClass, type CatalogEntry } from "../../src/songs/catalog";
 import { SONGS, songById } from "../../src/songs/library";
 import { addOwnSongs, readImport } from "../../src/songs/own";
-import { defaultData, GENRES, MOODS, toggleFav } from "../../src/store/data";
+import { defaultData, GENRES, MOODS, toggleFav, toggleKnown } from "../../src/store/data";
 
 const titles = (es: CatalogEntry[]) => es.map((e) => e.title);
 
@@ -73,6 +73,16 @@ describe("Liederbuch", () => {
     expect(either.length).toBe(all.filter((e) => e.genres.includes("weihnachten") || e.genres.includes("uebung")).length);
     const fast = all.filter((e) => matches(e, { ...emptyFilter(), tempos: ["schnell"] }));
     for (const e of fast) expect(e.tempo).toBe("schnell");
+  });
+
+  it("Stand: „kann ich“ und „noch nicht“", () => {
+    const d = defaultData();
+    toggleKnown(d, "o-tannenbaum");
+    toggleKnown(d, "jingle-bells");
+    const all = catalog(d);
+    expect(titles(all.filter((e) => matches(e, { ...emptyFilter(), status: ["kann"] }))).sort()).toEqual(["Jingle Bells", "O Tannenbaum"]);
+    expect(all.filter((e) => matches(e, { ...emptyFilter(), status: ["neu"] })).length).toBe(all.length - 2);
+    expect(all.filter((e) => matches(e, { ...emptyFilter(), status: ["kann", "neu"] })).length).toBe(all.length);
   });
 
   it("nur Favoriten", () => {

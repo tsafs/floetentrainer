@@ -34,6 +34,8 @@ export function pressGuard(root: HTMLElement): (e: Event, el: Element) => boolea
   return (e, el) => (e as MouseEvent).detail === 0 || pressed === el;
 }
 
+/** Doppelhäkchen für „kann ich“ */
+export const ICON_KNOWN = `<svg class="dck" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M2.6 11.8l4 4 8.2-9M9.4 15.2l.6.6 8.2-9" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 export const ICON_MENU = `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13" fill="none" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
 /**

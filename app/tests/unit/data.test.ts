@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DATA_VERSION, defaultData, isFav, markRecent, normalizeData, RECENT_MAX, toggleFav, type AppData } from "../../src/store/data";
+import { DATA_VERSION, defaultData, isFav, isKnown, markRecent, toggleKnown, normalizeData, RECENT_MAX, toggleFav, type AppData } from "../../src/store/data";
 import { backupJson, loadData, parseBackup, saveData, STORAGE_KEY } from "../../src/store/storage";
 
 class MemStorage {
@@ -121,6 +121,17 @@ describe("Version 3", () => {
     expect(d.songs.a).toBeUndefined();
     expect(toggleFav(d, "c")).toBe(true);
     expect(d.songs.c).toEqual({ tempo: 90, fav: true });
+  });
+
+  it("„kann ich“: nur true zählt, ohne Versionssprung; toggleKnown schaltet und räumt leere Einträge weg", () => {
+    const d = normalizeData({ version: 3, songs: { a: { known: true, fav: true }, b: { known: 1 } } });
+    expect(d.songs).toEqual({ a: { known: true, fav: true } });
+    expect(isKnown(d, "a")).toBe(true);
+    expect(toggleKnown(d, "a")).toBe(false);
+    expect(d.songs.a).toEqual({ fav: true });
+    expect(toggleKnown(d, "x")).toBe(true);
+    expect(toggleKnown(d, "x")).toBe(false);
+    expect(d.songs.x).toBeUndefined();
   });
 
   it("zuletzt gespielt: neueste zuerst, ohne Doppelte, höchstens 10; Fehlerhaftes fällt still weg", () => {

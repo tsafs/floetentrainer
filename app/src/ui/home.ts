@@ -12,6 +12,8 @@ import {
   catalog,
   emptyFilter,
   GENRE_LABEL,
+  KNOWN_STATUSES,
+  STATUS_LABEL,
   matches,
   MOOD_LABEL,
   SORT_LABEL,
@@ -21,8 +23,8 @@ import {
   type SortKey,
   type TempoClass,
 } from "../songs/catalog";
-import { GENRES, MOODS, toggleFav, type Genre, type Mood } from "../store/data";
-import { esc, menuSlot, type View } from "./common";
+import { GENRES, MOODS, toggleFav, toggleKnown, type Genre, type Mood } from "../store/data";
+import { esc, ICON_KNOWN, menuSlot, type View } from "./common";
 import { takeListNote } from "./own-songs";
 
 /** Schlüssel für Filter und Sortierung (Bequemlichkeit je Gerät) */
@@ -54,6 +56,7 @@ function loadState(): ListState {
       s.filter.moods = arr(o.moods, MOODS);
       s.filter.tempos = arr(o.tempos, TEMPO_CLASSES);
       s.filter.favs = o.favs === true;
+      s.filter.status = arr(o.status, KNOWN_STATUSES);
     }
   } catch {
     /* ohne Speicher: Standard */
@@ -64,7 +67,7 @@ function loadState(): ListState {
 function saveState(s: ListState): void {
   try {
     const f = s.filter;
-    localStorage.setItem(LIST_VIEW_KEY, JSON.stringify({ sort: s.sort, genres: f.genres, moods: f.moods, tempos: f.tempos, favs: f.favs }));
+    localStorage.setItem(LIST_VIEW_KEY, JSON.stringify({ sort: s.sort, genres: f.genres, moods: f.moods, tempos: f.tempos, favs: f.favs, status: f.status }));
   } catch {
     /* nicht schlimm */
   }
@@ -82,6 +85,10 @@ export function rangeHtml(e: Pick<CatalogEntry, "low" | "high">): string {
   return `<span class="rng">${midiNameHtml(e.low.midi)}–${midiNameHtml(e.high.midi)}</span>`;
 }
 
+function knownBtn(e: CatalogEntry): string {
+  return `<button class="knownbtn" data-known="${esc(e.id)}" aria-pressed="${e.known}" aria-label="${e.known ? "Kann ich – zurücknehmen" : "Als „kann ich“ markieren"}: ${esc(e.title)}" title="Kann ich">${ICON_KNOWN}</button>`;
+}
+
 function starBtn(e: CatalogEntry): string {
   return `<button class="favbtn" data-fav="${esc(e.id)}" aria-pressed="${e.fav}" aria-label="${e.fav ? "Aus den Favoriten nehmen" : "Zu den Favoriten"}: ${esc(e.title)}">${ICON_STAR}</button>`;
 }
@@ -92,7 +99,7 @@ function rowHtml(e: CatalogEntry): string {
     `<li class="songrow${e.song ? "" : " broken"}" data-song="${esc(e.id)}">` +
     `<a href="#/lied/${encodeURIComponent(e.id)}"><span class="st">${esc(e.title)}${e.own ? `<span class="own">eigen</span>` : ""}</span>` +
     (e.song ? `<span class="sm">${sub}</span>` : `<span class="sm warn" data-testid="unreadable">Lässt sich zurzeit nicht lesen</span>`) +
-    `</a>${starBtn(e)}</li>`
+    `</a>${knownBtn(e)}${starBtn(e)}</li>`
   );
 }
 
@@ -151,7 +158,7 @@ export const libraryView: View = (root, ctx) => {
       <div class="chips" role="radiogroup" aria-label="Sortieren nach" data-testid="sort">${SORTS.map((k) => `<button class="chip" role="radio" data-sort="${k}" aria-checked="${k === st.sort}">${SORT_LABEL[k]}</button>`).join("")}</div>
     </div>
     <div class="panel filters" id="filters"${st.panel === "filters" ? "" : " hidden"}>
-      <div class="chips" role="group" aria-label="Favoriten">${chip("favs", "1", "nur Favoriten", st.filter.favs)}</div>
+      <div class="chips" role="group" aria-label="Favoriten und Stand">${chip("favs", "1", "nur Favoriten", st.filter.favs)}${KNOWN_STATUSES.map((k) => chip("status", k, STATUS_LABEL[k], st.filter.status.includes(k))).join("")}</div>
       <p class="flab">Rubrik</p>
       <div class="chips" role="group" aria-label="Rubrik">${GENRES.map((g) => chip("genres", g, GENRE_LABEL[g], st.filter.genres.includes(g))).join("")}</div>
       <p class="flab">Stimmung</p>
@@ -178,7 +185,7 @@ export const libraryView: View = (root, ctx) => {
     const groups = arrange(shown, st.sort);
     cnt.textContent = shown.length === all.length ? String(all.length) : `${shown.length} von ${all.length}`;
     const f = st.filter;
-    const active = f.genres.length + f.moods.length + f.tempos.length + (f.favs ? 1 : 0);
+    const active = f.genres.length + f.moods.length + f.tempos.length + f.status.length + (f.favs ? 1 : 0);
     fcount.textContent = active ? String(active) : "";
     filterBtn.classList.toggle("active", active > 0);
     listBox.classList.toggle("by-composer", st.sort === "composer");
@@ -230,7 +237,12 @@ export const libraryView: View = (root, ctx) => {
       const v = chipEl.dataset.v!;
       const f = st.filter;
       if (g === "favs") f.favs = !f.favs;
-      else {
+      else if (g === "status") {
+        const set = new Set<string>(f.status);
+        if (set.has(v)) set.delete(v);
+        else set.add(v);
+        f.status = KNOWN_STATUSES.filter((x) => set.has(x));
+      } else {
         const list = (g === "genres" ? f.genres : g === "moods" ? f.moods : f.tempos) as string[];
         const i = list.indexOf(v);
         if (i >= 0) list.splice(i, 1);
@@ -250,6 +262,18 @@ export const libraryView: View = (root, ctx) => {
       saveState(st);
       main.querySelectorAll<HTMLButtonElement>("button.chip").forEach((b) => b.setAttribute("aria-pressed", "false"));
       drawList();
+      return;
+    }
+    const kb = t.closest?.("button.knownbtn") as HTMLButtonElement | null;
+    if (kb) {
+      const id = kb.dataset.known!;
+      const on = toggleKnown(ctx.data, id);
+      ctx.save();
+      // in allen Zeilen dieses Lieds (zuletzt gespielt und Liste)
+      main.querySelectorAll<HTMLButtonElement>(`button.knownbtn[data-known="${CSS.escape(id)}"]`).forEach((b) => b.setAttribute("aria-pressed", String(on)));
+      const e = all.find((x) => x.id === id);
+      if (e) e.known = on;
+      if (st.filter.status.length) drawList();
       return;
     }
     const fav = t.closest?.("button.favbtn") as HTMLButtonElement | null;

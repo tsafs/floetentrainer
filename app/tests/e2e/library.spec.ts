@@ -142,3 +142,30 @@ test("Querformat: das Liederbuch läuft über die volle Breite in einer Spalte",
   expect(b.x).toBe(a.x);
   expect(b.y).toBeGreaterThan(a.y);
 });
+
+test("„kann ich“: Doppelhäkchen in der Liste und auf der Liedseite; Filter nach Stand", async ({ page }) => {
+  await seed(page, emptyData());
+  await page.goto("./");
+  const row = list(page).locator('li[data-song="tourdion"]');
+  const ck = row.locator(".knownbtn");
+  await expect(ck).toHaveAttribute("aria-pressed", "false");
+  // links neben dem Stern
+  expect((await ck.boundingBox())!.x).toBeLessThan((await row.locator(".favbtn").boundingBox())!.x);
+  await ck.click();
+  await expect(ck).toHaveAttribute("aria-pressed", "true");
+  expect((await stored(page)).songs.tourdion.known).toBe(true);
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.locator(".filters").getByRole("button", { name: "kann ich" }).click();
+  expect(await rowTitles(page)).toEqual(["Tourdion"]);
+  await page.locator(".filters").getByRole("button", { name: "kann ich" }).click();
+  await page.locator(".filters").getByRole("button", { name: "noch nicht" }).click();
+  expect(await rowTitles(page)).not.toContain("Tourdion");
+  // auf der Liedseite
+  await page.goto("./#/lied/greensleeves");
+  const head = page.locator(".songhead .knownbtn");
+  await expect(head).toHaveAttribute("aria-pressed", "false");
+  expect((await head.boundingBox())!.x).toBeLessThan((await page.locator(".songhead .favbtn").boundingBox())!.x);
+  await head.click();
+  await expect(head).toHaveAttribute("aria-pressed", "true");
+  expect((await stored(page)).songs.greensleeves.known).toBe(true);
+});

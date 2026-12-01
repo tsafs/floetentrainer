@@ -107,6 +107,8 @@ export interface CatalogEntry {
   low: SongPitch | null;
   high: SongPitch | null;
   fav: boolean;
+  /** „Kann ich“ */
+  known: boolean;
 }
 
 const derived = new WeakMap<Song, { tempo: TempoClass }>();
@@ -125,7 +127,7 @@ export function catalog(data: AppData): CatalogEntry[] {
   for (const s of SONGS) {
     const m = HEFT_META[s.id] ?? { composer: "", genres: ["sonstiges"], moods: [] };
     const d = derive(s);
-    out.push({ id: s.id, title: s.title, song: s, own: false, composer: m.composer, genres: m.genres, moods: m.moods, tempo: d.tempo, low: s.range.low, high: s.range.high, fav: !!data.songs[s.id]?.fav });
+    out.push({ id: s.id, title: s.title, song: s, own: false, composer: m.composer, genres: m.genres, moods: m.moods, tempo: d.tempo, low: s.range.low, high: s.range.high, fav: !!data.songs[s.id]?.fav, known: !!data.songs[s.id]?.known });
   }
   for (const e of ownEntries(data)) {
     const o = e.stored;
@@ -143,6 +145,7 @@ export function catalog(data: AppData): CatalogEntry[] {
       low: s?.range.low ?? null,
       high: s?.range.high ?? null,
       fav: !!data.songs[o.id]?.fav,
+      known: !!data.songs[o.id]?.known,
     });
   }
   return out;
@@ -170,9 +173,15 @@ export interface ListFilter {
   tempos: TempoClass[];
   /** nur Favoriten */
   favs: boolean;
+  /** Stand: „kann ich“ und/oder „noch nicht“ (leer = alle) */
+  status: KnownStatus[];
 }
 
-export const emptyFilter = (): ListFilter => ({ query: "", genres: [], moods: [], tempos: [], favs: false });
+export type KnownStatus = "kann" | "neu";
+export const KNOWN_STATUSES: KnownStatus[] = ["kann", "neu"];
+export const STATUS_LABEL: Record<KnownStatus, string> = { kann: "kann ich", neu: "noch nicht" };
+
+export const emptyFilter = (): ListFilter => ({ query: "", genres: [], moods: [], tempos: [], favs: false, status: [] });
 
 /** Vergleichsform für Suche und Sortierung: klein, ohne Akzente und Satzzeichen am Anfang */
 export function fold(s: string): string {
@@ -187,6 +196,7 @@ export function fold(s: string): string {
 /** Innerhalb einer Merkmalsgruppe „oder“, zwischen den Gruppen „und“ */
 export function matches(e: CatalogEntry, f: ListFilter): boolean {
   if (f.favs && !e.fav) return false;
+  if (f.status.length && !f.status.includes(e.known ? "kann" : "neu")) return false;
   if (f.genres.length && !f.genres.some((g) => e.genres.includes(g))) return false;
   if (f.moods.length && !f.moods.some((m) => e.moods.includes(m))) return false;
   if (f.tempos.length && (!e.tempo || !f.tempos.includes(e.tempo))) return false;

@@ -39,6 +39,8 @@ export interface SongPrefs {
   tempo?: number;
   /** Favorit (Stern) */
   fav?: boolean;
+  /** „Kann ich“: sie hat das Lied geübt und kann es spielen */
+  known?: boolean;
 }
 
 /** Format eines eigenen Lieds */
@@ -173,6 +175,7 @@ export function normalizeData(raw: unknown): AppData {
       const prefs: SongPrefs = {};
       if (isNum(p.tempo)) prefs.tempo = Math.max(TEMPO_MIN, Math.min(TEMPO_MAX, Math.round(p.tempo)));
       if (p.fav === true) prefs.fav = true;
+      if (p.known === true) prefs.known = true;
       if (Object.keys(prefs).length) out.songs[id] = prefs;
     }
   }
@@ -223,3 +226,14 @@ export function toggleFav(d: AppData, id: string): boolean {
 }
 
 export const isFav = (d: AppData, id: string): boolean => !!d.songs[id]?.fav;
+
+/** „Kann ich“ umschalten; gibt den neuen Zustand zurück */
+export function toggleKnown(d: AppData, id: string): boolean {
+  const p = (d.songs[id] ??= {});
+  if (p.known) delete p.known;
+  else p.known = true;
+  if (!Object.keys(p).length) delete d.songs[id];
+  return !!p.known;
+}
+
+export const isKnown = (d: AppData, id: string): boolean => !!d.songs[id]?.known;
