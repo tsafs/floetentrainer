@@ -5,7 +5,10 @@
 // Favoriten, zuletzt gespielte Lieder, Merkmale eigener Lieder (Komponist, Rubriken, Stimmungen) und
 // MusicXML als zweites Format eigener Lieder.
 
+import { CHART } from "../music/notes";
 import { TEMPO_MAX, TEMPO_MIN } from "../songs/tempo";
+
+const CHART_IDS = CHART.map((n) => n.id);
 
 export const DATA_VERSION = 3;
 
@@ -51,7 +54,21 @@ export const GENRES = [
 export type Genre = (typeof GENRES)[number];
 
 /** Stimmungen */
-export const MOODS = ["froehlich", "ruhig", "feierlich", "wehmuetig"] as const;
+export const MOODS = [
+  "froehlich",
+  "schwungvoll",
+  "verspielt",
+  "kraftvoll",
+  "ruhig",
+  "vertraeumt",
+  "besinnlich",
+  "feierlich",
+  "romantisch",
+  "wehmuetig",
+  "traurig",
+  "geheimnisvoll",
+  "sonstiges",
+] as const;
 export type Mood = (typeof MOODS)[number];
 
 /** Was je Lied gemerkt wird (Schlüssel ist die Liedkennung, z. B. "jingle-bells"). */
@@ -62,6 +79,8 @@ export interface SongPrefs {
   fav?: boolean;
   /** „Kann ich“: sie hat das Lied geübt und kann es spielen */
   known?: boolean;
+  /** Tonart verschoben um so viele Halbtöne (−24 … 24, 0 = wie notiert); auf der Liedseite gewählt */
+  transpose?: number;
 }
 
 /** Format eines eigenen Lieds */
@@ -84,8 +103,11 @@ export interface OwnSong {
   number: number | null;
   /** ABC: Stelle unter den lesbaren Stücken von source (meist 0) */
   index: number;
-  /** Oktavverschiebung, die sie beim Einlesen gewählt hat (Halbtöne) */
-  shift: OctaveShift;
+  /** Verschiebung beim Einlesen in Halbtönen (−24 … 24; bis 01.12.2026 nur 0 oder ±12). Das so verschobene
+   * Lied gilt als „Original“; auf der Liedseite lässt es sich weiter verschieben (SongPrefs.transpose). */
+  shift: number;
+  /** Grundtempo in Schlägen pro Minute (Zählzeit der Taktart); fehlt: aus der Datei bzw. nach Taktart */
+  bpm?: number;
   /** Zeitpunkt des Einlesens (ms) */
   added: number;
   /** Komponist bzw. Herkunft ("" = keiner angegeben) */
@@ -93,7 +115,10 @@ export interface OwnSong {
   genres: Genre[];
   moods: Mood[];
 }
-export type OctaveShift = 0 | 12 | -12;
+/** Grenzen für Verschieben und Grundtempo */
+export const SHIFT_MAX = 24;
+export const BPM_MIN = 20;
+export const BPM_MAX = 300;
 
 /** So viele zuletzt gespielte Lieder werden gemerkt */
 export const RECENT_MAX = 10;
@@ -110,6 +135,17 @@ export interface AppData {
   recent: string[];
   /** eingelesene eigene Lieder, in der Reihenfolge des Einlesens */
   ownSongs: OwnSong[];
+  /**
+   * Töne lernen (Menüpunkt, seit 01.12.2026, ohne Versionssprung): Töne, die sie schon kann (Kennungen der
+   * Grifftabelle, nach Tonhöhe), und je Ton, wie oft er zuletzt hintereinander richtig war. Fehlt das Feld,
+   * hat sie noch nichts gewählt.
+   */
+  learn?: Learn;
+}
+
+export interface Learn {
+  known: string[];
+  streak: Record<string, number>;
 }
 
 export const ZOOM_MIN = 60;
@@ -197,6 +233,7 @@ export function normalizeData(raw: unknown): AppData {
       if (isNum(p.tempo)) prefs.tempo = Math.max(TEMPO_MIN, Math.min(TEMPO_MAX, Math.round(p.tempo)));
       if (p.fav === true) prefs.fav = true;
       if (p.known === true) prefs.known = true;
+      if (isNum(p.transpose) && Math.round(p.transpose)) prefs.transpose = Math.max(-SHIFT_MAX, Math.min(SHIFT_MAX, Math.round(p.transpose)));
       if (Object.keys(prefs).length) out.songs[id] = prefs;
     }
   }
@@ -221,13 +258,21 @@ export function normalizeData(raw: unknown): AppData {
         source: o.source,
         number: isNum(o.number) && Number.isInteger(o.number) ? o.number : null,
         index: isNum(o.index) && Number.isInteger(o.index) && o.index >= 0 ? o.index : 0,
-        shift: o.shift === 12 || o.shift === -12 ? o.shift : 0,
+        shift: isNum(o.shift) ? Math.max(-SHIFT_MAX, Math.min(SHIFT_MAX, Math.round(o.shift))) : 0,
+        ...(isNum(o.bpm) ? { bpm: Math.max(BPM_MIN, Math.min(BPM_MAX, Math.round(o.bpm))) } : {}),
         added: isNum(o.added) ? o.added : 0,
         composer: typeof o.composer === "string" ? o.composer.trim().slice(0, COMPOSER_MAX) : "",
         genres: pick(o.genres, GENRES),
         moods: pick(o.moods, MOODS),
       });
     });
+  }
+  // Töne lernen: Fehlerhaftes fällt still weg (nur Bequemlichkeit, lässt sich neu wählen)
+  if (isObj(d.learn)) {
+    const known = Array.isArray(d.learn.known) ? CHART_IDS.filter((id) => (d.learn as Record<string, unknown[]>).known.includes(id)) : [];
+    const streak: Record<string, number> = {};
+    if (isObj(d.learn.streak)) for (const [k, v] of Object.entries(d.learn.streak)) if (CHART_IDS.includes(k) && isNum(v)) streak[k] = Math.max(0, Math.min(99, Math.round(v)));
+    out.learn = { known, streak };
   }
   return out;
 }

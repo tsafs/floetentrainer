@@ -33,9 +33,18 @@ export const GENRE_LABEL: Record<Genre, string> = {
 
 export const MOOD_LABEL: Record<Mood, string> = {
   froehlich: "fröhlich",
+  schwungvoll: "schwungvoll",
+  verspielt: "verspielt",
+  kraftvoll: "kraftvoll",
   ruhig: "ruhig",
+  vertraeumt: "verträumt",
+  besinnlich: "besinnlich",
   feierlich: "feierlich",
+  romantisch: "romantisch",
   wehmuetig: "wehmütig",
+  traurig: "traurig",
+  geheimnisvoll: "geheimnisvoll",
+  sonstiges: "sonstiges",
 };
 
 export type TempoClass = "langsam" | "mittel" | "schnell";
@@ -59,35 +68,35 @@ export const HEFT_META: Record<string, HeftMeta> = {
   "kuckuck-kuckuck-rufts-aus-dem-wald": { composer: V, genres: ["kinder", "jahreszeiten", "volkslied"], moods: ["froehlich"] },
   "haenschen-klein": { composer: V, genres: ["kinder", "volkslied"], moods: ["froehlich"] },
   "alle-meine-entchen": { composer: V, genres: ["kinder"], moods: ["froehlich"] },
-  "jingle-bells": { composer: "James Lord Pierpont", genres: ["weihnachten"], moods: ["froehlich"] },
+  "jingle-bells": { composer: "James Lord Pierpont", genres: ["weihnachten"], moods: ["froehlich", "schwungvoll"] },
   "morgen-kommt-der-weihnachtsmann": { composer: V, genres: ["weihnachten", "kinder"], moods: ["froehlich"] },
   "kling-gloeckchen": { composer: V, genres: ["weihnachten", "kinder"], moods: ["froehlich"] },
   "bruder-jakob": { composer: V, genres: ["kinder", "volkslied", "kanon"], moods: ["froehlich"] },
-  "leise-rieselt-der-schnee": { composer: "Eduard Ebel", genres: ["weihnachten", "jahreszeiten"], moods: ["ruhig"] },
+  "leise-rieselt-der-schnee": { composer: "Eduard Ebel", genres: ["weihnachten", "jahreszeiten"], moods: ["ruhig", "besinnlich"] },
   "alle-voegel-sind-schon-da": { composer: V, genres: ["kinder", "jahreszeiten", "volkslied"], moods: ["froehlich"] },
   "lasst-uns-froh-und-munter-sein": { composer: V, genres: ["weihnachten", "kinder"], moods: ["froehlich"] },
   "alle-jahre-wieder": { composer: "Friedrich Silcher", genres: ["weihnachten"], moods: ["ruhig", "feierlich"] },
   "es-tanzt-ein-bi-ba-butzemann": { composer: V, genres: ["kinder", "tanz"], moods: ["froehlich"] },
   "o-tannenbaum": { composer: V, genres: ["weihnachten"], moods: ["feierlich"] },
   "abc-die-katze-lief-im-schnee": { composer: V, genres: ["kinder", "jahreszeiten"], moods: ["froehlich"] },
-  "stille-nacht-heilige-nacht": { composer: "Franz Xaver Gruber", genres: ["weihnachten", "kirche"], moods: ["ruhig", "feierlich"] },
-  "noel-nouvelet": { composer: V, genres: ["weihnachten", "alte-musik"], moods: ["wehmuetig"] },
-  greensleeves: { composer: V, genres: ["alte-musik", "folk", "liebeslied"], moods: ["wehmuetig"] },
+  "stille-nacht-heilige-nacht": { composer: "Franz Xaver Gruber", genres: ["weihnachten", "kirche"], moods: ["ruhig", "feierlich", "besinnlich"] },
+  "noel-nouvelet": { composer: V, genres: ["weihnachten", "alte-musik"], moods: ["wehmuetig", "geheimnisvoll"] },
+  greensleeves: { composer: V, genres: ["alte-musik", "folk", "liebeslied"], moods: ["wehmuetig", "romantisch"] },
   "all-in-a-garden-green": { composer: V, genres: ["alte-musik", "tanz", "folk"], moods: ["froehlich"] },
-  "innsbruck-ich-muss-dich-lassen": { composer: "Heinrich Isaac", genres: ["alte-musik", "volkslied"], moods: ["ruhig", "wehmuetig"] },
-  tourdion: { composer: "Pierre Attaingnant", genres: ["alte-musik", "tanz"], moods: ["froehlich"] },
+  "innsbruck-ich-muss-dich-lassen": { composer: "Heinrich Isaac", genres: ["alte-musik", "volkslied"], moods: ["ruhig", "wehmuetig", "traurig"] },
+  tourdion: { composer: "Pierre Attaingnant", genres: ["alte-musik", "tanz"], moods: ["froehlich", "schwungvoll"] },
   "ronde-pour-quoy": { composer: "Tielman Susato", genres: ["alte-musik", "tanz"], moods: ["froehlich"] },
   "belle-qui-tiens-ma-vie": { composer: "Thoinot Arbeau", genres: ["alte-musik", "tanz"], moods: ["ruhig", "feierlich"] },
   "branle-de-lofficial": { composer: "Thoinot Arbeau", genres: ["alte-musik", "tanz"], moods: ["froehlich"] },
   "the-honie-suckle": { composer: "Anthony Holborne", genres: ["alte-musik", "tanz"], moods: ["froehlich"] },
-  "the-fairie-round": { composer: "Anthony Holborne", genres: ["alte-musik", "tanz"], moods: ["froehlich"] },
+  "the-fairie-round": { composer: "Anthony Holborne", genres: ["alte-musik", "tanz"], moods: ["froehlich", "verspielt"] },
   "now-is-the-month-of-maying": { composer: "Thomas Morley", genres: ["alte-musik", "jahreszeiten"], moods: ["froehlich"] },
   "it-was-a-lover-and-his-lass": { composer: "Thomas Morley", genres: ["alte-musik", "liebeslied"], moods: ["froehlich"] },
   "doen-daphne-dover-schoone-maeght": { composer: "Jacob van Eyck", genres: ["alte-musik"], moods: ["ruhig"] },
   "malle-symen": { composer: "Jacob van Eyck", genres: ["alte-musik", "tanz"], moods: ["froehlich"] },
-  "engels-nachtegaeltje": { composer: "Jacob van Eyck", genres: ["alte-musik"], moods: ["froehlich"] },
-  "onder-de-linde-groene": { composer: "Jacob van Eyck", genres: ["alte-musik"], moods: ["ruhig"] },
-  "the-water-is-wide": { composer: V, genres: ["folk", "volkslied", "liebeslied"], moods: ["ruhig", "wehmuetig"] },
+  "engels-nachtegaeltje": { composer: "Jacob van Eyck", genres: ["alte-musik"], moods: ["froehlich", "verspielt"] },
+  "onder-de-linde-groene": { composer: "Jacob van Eyck", genres: ["alte-musik"], moods: ["ruhig", "vertraeumt"] },
+  "the-water-is-wide": { composer: V, genres: ["folk", "volkslied", "liebeslied"], moods: ["ruhig", "wehmuetig", "romantisch"] },
   musette: { composer: "Anonym (Notenbüchlein für A. M. Bach)", genres: ["klassik", "tanz"], moods: ["froehlich"] },
 };
 
@@ -130,13 +139,18 @@ function derive(song: Song) {
   return d;
 }
 
+/** Ton um die auf der Liedseite gewählte Verschiebung versetzt (für den angezeigten Umfang reicht die Höhe) */
+function moved(p: SongPitch, t = 0): SongPitch {
+  return t ? { ...p, midi: p.midi + t } : p;
+}
+
 /** Alle Lieder des Liederbuchs: erst die Heft-Lieder, dann die eigenen */
 export function catalog(data: AppData): CatalogEntry[] {
   const out: CatalogEntry[] = [];
   for (const s of SONGS) {
     const m = HEFT_META[s.id] ?? { composer: "", genres: ["sonstiges"], moods: [] };
     const d = derive(s);
-    out.push({ id: s.id, title: s.title, song: s, own: false, composer: m.composer, genres: m.genres, moods: m.moods, tempo: d.tempo, low: s.range.low, high: s.range.high, fav: !!data.songs[s.id]?.fav, known: !!data.songs[s.id]?.known });
+    out.push({ id: s.id, title: s.title, song: s, own: false, composer: m.composer, genres: m.genres, moods: m.moods, tempo: d.tempo, low: moved(s.range.low, data.songs[s.id]?.transpose), high: moved(s.range.high, data.songs[s.id]?.transpose), fav: !!data.songs[s.id]?.fav, known: !!data.songs[s.id]?.known });
   }
   for (const e of ownEntries(data)) {
     const o = e.stored;
@@ -151,8 +165,8 @@ export function catalog(data: AppData): CatalogEntry[] {
       genres: o.genres.length ? o.genres : ["sonstiges"],
       moods: o.moods,
       tempo: d?.tempo ?? null,
-      low: s?.range.low ?? null,
-      high: s?.range.high ?? null,
+      low: s ? moved(s.range.low, data.songs[o.id]?.transpose) : null,
+      high: s ? moved(s.range.high, data.songs[o.id]?.transpose) : null,
       fav: !!data.songs[o.id]?.fav,
       known: !!data.songs[o.id]?.known,
     });

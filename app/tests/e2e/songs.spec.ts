@@ -587,3 +587,37 @@ test("Notengröße: kleiner und größer, gemerkt; mehr Takte je Zeile, wenn kle
   await page.reload();
   await expect(page.locator("main.songpage")).toHaveAttribute("data-zoom", "120");
 });
+
+test("Tonart: in Halbtönen und Oktaven verschieben, gemerkt je Lied, Original stellt zurück", async ({ page }) => {
+  await open(page, "#/lied/haenschen-klein");
+  const midi0 = () => page.evaluate(() => (window as unknown as { __lied: { song: { notes: { pitch: { midi: number } }[] } } }).__lied.song.notes[0].pitch.midi);
+  const first = await midi0();
+  await expect(page.getByTestId("key-panel")).toBeHidden();
+  await page.getByTestId("key-btn").click();
+  await expect(page.getByTestId("key-panel")).toBeVisible();
+  await expect(page.getByTestId("key-out")).toContainText("G-Dur");
+  await page.getByRole("button", { name: "Einen Halbton höher" }).click();
+  await page.getByRole("button", { name: "Einen Halbton höher" }).click();
+  await expect(page.getByTestId("key-out")).toContainText("A-Dur");
+  await expect(page.getByTestId("key-hint")).toContainText("Original: G-Dur · +2 Halbtöne");
+  await expect(page.getByTestId("key-panel")).toBeVisible(); // bleibt offen
+  expect(await midi0()).toBe(first + 2);
+  await expect(page.locator(".songhead .meta")).toContainText("A-Dur");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("floetentrainer")!).songs["haenschen-klein"].transpose)).toBe(2);
+  // Vorspielen in der neuen Tonart
+  await page.getByRole("button", { name: "Abspielen" }).click();
+  let log = await tones(page);
+  while (!log.length) {
+    await page.clock.runFor(100);
+    log = await tones(page);
+  }
+  expect(log[0].freq).toBeCloseTo(freqOf(first + 2), 1);
+  await page.getByRole("button", { name: "Stopp" }).click();
+  // Oktave höher: zu hoch für die Flöte → Hinweis
+  await page.getByRole("button", { name: "Oktave höher" }).click();
+  await expect(page.getByTestId("key-hint")).toContainText("außerhalb der Flöte");
+  await page.getByRole("button", { name: "Original" }).click();
+  await expect(page.getByTestId("key-out")).toContainText("G-Dur");
+  await expect(page.getByTestId("key-hint")).toContainText("Wie notiert");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("floetentrainer")!).songs["haenschen-klein"])).toBeUndefined();
+});

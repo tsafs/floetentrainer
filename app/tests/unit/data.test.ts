@@ -134,6 +134,18 @@ describe("Version 3", () => {
     expect(d.songs.x).toBeUndefined();
   });
 
+  it("Tonart je Lied und eigene Lieder mit beliebiger Verschiebung und Grundtempo (ohne Versionssprung)", () => {
+    const d = normalizeData({
+      version: 3,
+      songs: { a: { transpose: 3 }, b: { transpose: 0 }, c: { transpose: 99 } },
+      ownSongs: [{ id: "abc-x", source: "X:1\nK:C\nC|", shift: 5, bpm: 1000 }, { id: "abc-y", source: "X:1\nK:C\nC|", shift: -40 }],
+    });
+    expect(d.songs).toEqual({ a: { transpose: 3 }, c: { transpose: 24 } });
+    expect(d.ownSongs[0]).toMatchObject({ shift: 5, bpm: 300 });
+    expect(d.ownSongs[1].shift).toBe(-24);
+    expect(d.ownSongs[1].bpm).toBeUndefined();
+  });
+
   it("zuletzt gespielt: neueste zuerst, ohne Doppelte, höchstens 10; Fehlerhaftes fällt still weg", () => {
     const d = defaultData();
     for (let i = 0; i < 12; i++) markRecent(d, `lied-${i}`);

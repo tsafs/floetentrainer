@@ -101,7 +101,7 @@ test("Fehlerhaftes Stück wird mit Titel, Zeile und Grund gezeigt; das lesbare b
   await expect(errs).toContainText("Die übrigen Stücke lassen sich trotzdem übernehmen.");
   // ein einziges lesbares Stück: ohne Auswahl, gleich übernehmbar
   await expect(page.getByTestId("tune-0")).toContainText("Lesbares Stück");
-  await expect(page.getByTestId("tune-0").locator("input")).toHaveCount(0);
+  await expect(page.getByTestId("tune-0").locator('input[type="checkbox"]')).toHaveCount(0);
   await page.getByRole("button", { name: "Lied übernehmen" }).click();
   await expect(page.getByTestId("msg")).toHaveText("„Lesbares Stück“ ist jetzt in deinem Liederbuch.");
   await expect(row(page, "abc-lesbares-stueck")).toBeVisible();
@@ -130,26 +130,28 @@ test("Text einfügen; Stück ohne Noten ergibt eine verständliche Meldung", asy
 const LOW = "X:1\nT:Tiefes Lied\nM:4/4\nL:1/4\nK:C\nC, D, E, F, | G, A, B, C |]\n";
 const WIDE = "X:2\nT:Zu weit\nM:4/4\nL:1/4\nK:C\nC, D, E, F, | c' d' e' f' |]\n";
 
-test("Umfang: Oktave verschieben ist angeboten und angehakt; sonst Hinweis auf Töne außerhalb", async ({ page }) => {
+test("Tonart: zu tiefe Stücke werden passend verschoben vorgeschlagen; mit − und + änderbar; Hinweis auf Töne außerhalb", async ({ page }) => {
   await seed(page, sampleData());
   await toAdd(page);
   await page.getByTestId("abc-text").fill(LOW + "\n" + WIDE + "\n" + LOW.replace("X:1", "X:3").replace("Tiefes Lied", "Bleibt tief"));
   await page.getByRole("button", { name: "Noten lesen" }).click();
-  await expect(page.getByTestId("tune-0")).toContainText("zu tief");
-  const shift0 = page.getByTestId("shift-0");
-  await expect(shift0).toBeChecked();
-  await expect(page.getByTestId("tune-0")).toContainText("Eine Oktave höher setzen");
-  await expect(page.getByTestId("outside-1")).toContainText("Außerhalb der Sopranflöte");
-  await expect(page.getByTestId("outside-1")).toContainText("Anhören lässt es sich trotzdem");
-  await expect(page.getByTestId("shift-1")).toHaveCount(0);
-  // beim dritten die Verschiebung abwählen
-  await page.getByTestId("tune-2").locator(".tick").click();
-  await expect(page.getByTestId("shift-2")).not.toBeChecked();
   await page.getByRole("button", { name: "Alle wählen" }).click();
-  await expect(page.getByTestId("shift-2")).not.toBeChecked(); // bleibt beim Neuzeichnen
+  // Vorschlag: eine Oktave höher, c¹–c²
+  await expect(page.getByTestId("key-0")).toContainText("C-Dur");
+  await expect(page.getByTestId("key-0")).toContainText("c1–c2");
+  await expect(page.getByTestId("keyhint-0")).toContainText("+12 Halbtöne");
+  await expect(page.getByTestId("keyhint-0")).toContainText("vorgeschlagen");
+  await expect(page.getByTestId("preview-0").locator("svg.sys").first()).toBeVisible();
+  // zu weit für die Flöte: Hinweis
+  await expect(page.getByTestId("keyhint-1")).toContainText("außerhalb der Flöte");
+  // beim dritten zurück auf „wie notiert“
+  const down = page.getByTestId("tune-2").getByRole("button", { name: "Tonart: weniger" });
+  for (let i = 0; i < 12; i++) await down.click();
+  await expect(page.getByTestId("keyhint-2")).toContainText("Wie notiert");
   await page.getByRole("button", { name: "3 Lieder übernehmen" }).click();
   const d = await stored(page);
-  expect(d.ownSongs.map((o: { shift: number }) => o.shift)).toEqual([12, 0, 0]);
+  expect(d.ownSongs[0].shift).toBe(12);
+  expect(d.ownSongs[2].shift).toBe(0);
   // verschoben: erster Ton c¹; nicht verschoben: c (kleine Oktave), lässt sich trotzdem öffnen
   await row(page, "abc-tiefes-lied").locator("a").click();
   await expect(page.locator(".score svg.sys").first()).toBeVisible();
@@ -159,6 +161,56 @@ test("Umfang: Oktave verschieben ist angeboten und angehakt; sonst Hinweis auf T
   await expect(page.locator(".score svg.sys").first()).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { __lied: { song: { notes: { pitch: { midi: number } }[] } } }).__lied.song.notes[0].pitch.midi)).toBe(48);
   await expect(page.getByTestId("own-info")).toContainText("Außerhalb der Sopranflöte");
+});
+
+test("Vorschau vor dem Übernehmen: Titel ändern (Hinweis bei gleichem Titel), Grundtempo, Probe hören", async ({ page }) => {
+  await page.addInitScript(FAKE_AUDIO);
+  await page.clock.install();
+  await seed(page, sampleData());
+  await toAdd(page);
+  await page.getByTestId("abc-text").fill("X:1\nT:Hänschen klein\nM:4/4\nL:1/4\nK:G\nd B B2|c A A2|G A B c|d d d2|]\n");
+  await page.getByRole("button", { name: "Noten lesen" }).click();
+  // den Titel gibt es schon im Liederbuch
+  await expect(page.getByTestId("dup-0")).toBeVisible();
+  await page.getByTestId("title-0").fill("Hänschen klein (meine Fassung)");
+  await expect(page.getByTestId("dup-0")).toBeHidden();
+  // Grundtempo: ohne Angabe 96 Viertel je Minute (4/4), + erhöht um 4
+  await expect(page.getByTestId("bpm-0")).toContainText("96");
+  await page.getByRole("button", { name: "Grundtempo: mehr" }).click();
+  await expect(page.getByTestId("bpm-0")).toContainText("100");
+  // Probe hören
+  await page.getByTestId("probe-0").click();
+  await expect(page.getByTestId("probe-0")).toHaveText("Stopp");
+  await page.clock.runFor(4000);
+  expect((await audioLog(page, "tone")).length).toBeGreaterThan(0);
+  await page.getByTestId("probe-0").click();
+  await expect(page.getByTestId("probe-0")).toHaveText("Probe hören");
+  await page.getByRole("button", { name: "Lied übernehmen" }).click();
+  await expect(page.getByTestId("msg")).toHaveText("„Hänschen klein (meine Fassung)“ ist jetzt in deinem Liederbuch.");
+  const d = await stored(page);
+  expect(d.ownSongs[0]).toMatchObject({ title: "Hänschen klein (meine Fassung)", bpm: 100, shift: 0 });
+});
+
+test("Lied bearbeiten: Notentext ändern mit Vorschau; Fehler sperren das Übernehmen; Grundtempo", async ({ page }) => {
+  await seed(page, withOwn([greensleeves()]));
+  await page.goto("./#/lied/abc-greensleeves");
+  await page.getByRole("button", { name: "Lied bearbeiten" }).click();
+  const ta = page.getByTestId("edit-text");
+  await expect(ta).toHaveValue(/T:Greensleeves/);
+  await expect(page.getByTestId("edit-preview").locator("svg.sys").first()).toBeVisible();
+  await ta.fill("X:1\nT:Greensleeves\nK:Xyz\nC D E|\n");
+  await expect(page.getByTestId("edit-error")).toContainText("Unbekannte Tonart");
+  await expect(page.getByRole("button", { name: "Übernehmen" })).toBeDisabled();
+  await ta.fill("X:1\nT:Greensleeves\nM:3/4\nL:1/4\nK:Am\nA2 c|d2 e|]\n");
+  await expect(page.getByTestId("edit-error")).toBeHidden();
+  await page.getByRole("button", { name: "Grundtempo: mehr" }).click();
+  await page.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(page.locator(".score svg.sys").first()).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __lied: { song: { notes: unknown[] } } }).__lied.song.notes.length)).toBe(4);
+  const d = await stored(page);
+  expect(d.ownSongs[0].source).toContain("A2 c|d2 e|]");
+  expect(d.ownSongs[0].format).toBe("abc");
+  expect(d.ownSongs[0].bpm).toBeGreaterThan(0);
 });
 
 test("Liedseite eines eigenen Lieds: Vorspielen, Tempo je Lied, Hinweise, Quelle; Löschen mit Bestätigung", async ({ page }) => {
@@ -297,7 +349,7 @@ test("Eigenes Lied: Titel und Einordnung auf der Liedseite ändern", async ({ pa
   await seed(page, withOwn([greensleeves()]));
   await page.goto("./#/lied/abc-greensleeves");
   await expect(page.getByTestId("own-tags")).toHaveText("Noch nicht eingeordnet.");
-  await page.getByRole("button", { name: "Titel und Einordnung ändern" }).click();
+  await page.getByRole("button", { name: "Lied bearbeiten" }).click();
   await page.getByTestId("meta-title").fill("Grüne Ärmel");
   await page.getByTestId("meta-composer").fill("Volksweise");
   await page.getByTestId("meta").getByRole("button", { name: "Folk" }).click();

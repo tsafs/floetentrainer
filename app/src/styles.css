@@ -1998,3 +1998,613 @@ ul.tiles {
 .songrow .knownbtn {
   margin-right: -6px;
 }
+
+/* Tonart (Liedseite): Knopf links über den Noten, Feld darunter */
+.scoretools {
+  justify-content: space-between;
+}
+.keybtn {
+  min-height: 40px;
+  padding: 0 12px;
+  margin-left: 8px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+.keybtn .kl {
+  color: var(--soft);
+  font-style: italic;
+  margin-right: 2px;
+}
+.keybtn.moved {
+  border-color: var(--mark);
+  color: var(--mark);
+}
+.keypanel {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--btn);
+}
+.keypanel[hidden] {
+  display: none;
+}
+.krow,
+.steprow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.krow {
+  justify-content: center;
+}
+.krow output,
+.steprow output {
+  min-width: 120px;
+  display: grid;
+  justify-items: center;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.krow output b,
+.steprow output b {
+  font-weight: 500;
+  font-size: 1.05rem;
+}
+.krow output small,
+.steprow output small {
+  color: var(--soft);
+  font-size: 0.85rem;
+}
+.krow2 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+.krow2 .pilltog {
+  height: 38px;
+  padding: 0 12px;
+}
+.pilltog:disabled {
+  opacity: 0.35;
+}
+.khint {
+  font-size: 0.88rem;
+  color: var(--soft);
+  font-style: italic;
+  text-align: center;
+  margin: 0;
+}
+.khint .warn,
+.note.warn {
+  color: var(--err);
+}
+.note[hidden] {
+  display: none;
+}
+
+/* Lied hinzufügen: Einstellungen und Vorschau je Stück */
+.steprow .slab {
+  flex: none;
+  width: 104px;
+  font-size: 0.92rem;
+  color: var(--soft);
+  font-style: italic;
+}
+.pick .detail {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.pick .detail .khint {
+  text-align: left;
+  padding-left: 112px;
+  margin-top: -4px;
+}
+.pick .detail .steprow output {
+  min-width: 96px;
+}
+.pick .detail .note {
+  margin: 0;
+}
+.pv {
+  border: 1px solid var(--track);
+  border-radius: 10px;
+  padding: 8px 6px;
+  background: var(--paper);
+  max-height: 340px;
+  overflow-y: auto;
+}
+.pv:empty {
+  display: none;
+}
+.pilltog.probe {
+  justify-self: start;
+}
+.pilltog.on {
+  background: var(--primary);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+.pt .fits {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: var(--ok);
+  font-style: italic;
+}
+.ownedit h3 {
+  margin: 4px 0 0;
+}
+.ownedit textarea {
+  width: 100%;
+  min-height: 160px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--btn);
+  color: var(--ink);
+  font: 0.88rem/1.4 ui-monospace, Menlo, Consolas, monospace;
+  font-style: normal;
+}
+.pk input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+.pk:not(.one) + .pd {
+  padding-left: 0;
+}
+.steprow output.inl {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- Töne lernen (#/lernen): Übungsseite und
+   Auswertung wie in der früheren Übung (Git-Stand 44330f2), Regeln von dort übernommen */
+.num {
+  font-size: 2.9rem;
+  line-height: 1;
+  font-weight: 500;
+}
+.lbl {
+  font-style: italic;
+  color: var(--soft);
+}
+.prac {
+  gap: 14px;
+}
+.barrow {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14px;
+  min-height: 40px;
+}
+.barrow .iconbtn {
+  margin: -4px 0 -4px -12px;
+}
+.bar {
+  height: 3px;
+  background: var(--track);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transition: width 0.3s;
+}
+.count {
+  font-style: italic;
+  color: var(--soft);
+  white-space: nowrap;
+}
+.stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  container-type: size;
+}
+.stage .staff {
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+  max-height: calc(100cqh - 2.6rem);
+  flex: 0 1 auto;
+}
+.stage .flute {
+  height: min(230px, calc(100cqh - 2.8rem));
+}
+.q {
+  font-size: 1.3rem;
+  text-align: center;
+  line-height: 1.2;
+}
+.prac .stage {
+  flex: 0 1 clamp(190px, 34svh, 320px);
+}
+.answer {
+  display: grid;
+  gap: 12px;
+  flex: 0 0 auto;
+  margin-top: auto;
+  position: relative;
+}
+.btns {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 10px;
+}
+.btns button {
+  position: relative;
+  background: var(--btn);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  height: 64px;
+  font-size: 1.8rem;
+  line-height: 1;
+  transition:
+    opacity 0.2s,
+    background-color 0.2s;
+  min-width: 0;
+}
+.btns.fing button {
+  height: clamp(112px, 21vh, 176px);
+  padding: 10px 0;
+  display: grid;
+  place-items: center;
+}
+.btns.staffs {
+  gap: 6px;
+}
+.btns.staffs button {
+  height: clamp(80px, 13vh, 112px);
+  padding: 2px;
+  display: grid;
+  place-items: center;
+}
+.btns.staffs .staff {
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+}
+.btns .right {
+  border-color: var(--ok);
+  box-shadow: inset 0 0 0 1.5px var(--ok);
+}
+.prac.ok .btns .right {
+  background: var(--ok-tint);
+}
+.btns .okmark {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ok);
+  color: var(--paper);
+}
+.btns .dim {
+  opacity: 0.4;
+}
+.btns button:disabled {
+  cursor: default;
+  /* Nach „Richtig“: ein Tipp auf die (gesperrten) Antworten soll wie überall sonst weiterschalten.
+     Gesperrte Knöpfe schlucken den Klick sonst, man tippt nochmal – und trifft die nächste Karte. */
+  pointer-events: none;
+}
+.idkrow {
+  display: flex;
+  justify-content: center;
+  margin: -6px 0 -10px;
+  min-height: 48px;
+}
+.idkrow.three {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  column-gap: 8px;
+}
+.idkrow.three .typo {
+  justify-self: start;
+}
+.idkrow.three .okline {
+  grid-column: 1 / -1;
+  justify-self: center;
+}
+.okline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  color: var(--ok);
+  font-size: 1.25rem;
+  animation: fb-in 0.18s ease-out;
+}
+.okline .name {
+  color: var(--ink);
+  font-size: 1.6rem;
+  font-weight: 500;
+  line-height: 1;
+  margin-left: 4px;
+}
+.slot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  min-height: 100%;
+  z-index: 2;
+  display: grid;
+  align-content: end;
+  gap: 12px;
+  background: var(--paper);
+  animation: fb-in 0.18s ease-out;
+}
+.slot:empty {
+  display: none;
+}
+.anchor {
+  position: relative;
+  height: 0;
+  margin-bottom: -12px;
+}
+.anchor .slot {
+  bottom: 12px;
+  min-height: 0;
+}
+.panel {
+  border-radius: 16px;
+  padding: 14px 18px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 20px;
+  align-items: center;
+}
+.panel.ok {
+  background: var(--ok-tint);
+}
+.panel.err {
+  background: var(--err-tint);
+}
+.panel.neutral {
+  background: var(--neutral-tint);
+}
+.panel .txt {
+  display: grid;
+  gap: 8px;
+  align-content: center;
+  min-width: 0;
+}
+.panel .fl {
+  height: clamp(118px, 21vh, 168px);
+}
+.panel .fl .staff {
+  height: 100%;
+  width: auto;
+}
+.panel .fl.st {
+  height: clamp(92px, 14vh, 118px);
+}
+.panel .head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.3rem;
+  font-weight: 500;
+  line-height: 1.1;
+}
+.panel.ok .head {
+  color: var(--ok);
+}
+.panel.err .head {
+  color: var(--err);
+}
+.panel .name {
+  font-size: 3rem;
+  line-height: 1;
+  font-weight: 500;
+  padding-top: 0.15em;
+}
+.panel .sub {
+  font-style: italic;
+  line-height: 1.3;
+}
+.panel .tip {
+  line-height: 1.3;
+  color: var(--soft);
+  font-style: italic;
+}
+.go {
+  background: var(--primary);
+  color: var(--paper);
+  border-radius: 14px;
+  height: 56px;
+  font-size: 1.3rem;
+  width: 100%;
+}
+.prac.err .btns,
+.prac.err .idkrow {
+  visibility: hidden;
+}
+.btns button.tap-ok {
+  animation: tap-ok 0.35s ease-out;
+}
+.btns button.tap-err {
+  animation: tap-err 0.35s ease-out;
+}
+.panel.center {
+  justify-content: center;
+  text-align: center;
+}
+.panel.center.solo {
+  grid-template-columns: 1fr;
+}
+.panel.center .txt {
+  justify-items: center;
+}
+.panel.center .head {
+  justify-content: center;
+}
+.gorow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.gorow .textbtn {
+  flex: 0 0 auto;
+}
+.intro .panel {
+  grid-template-columns: auto 1fr;
+}
+.intro .newtag {
+  font-style: italic;
+  color: var(--soft);
+}
+.summary {
+  gap: 22px;
+}
+.summary .num {
+  font-size: 3.4rem;
+}
+.summary .block {
+  display: grid;
+  gap: 4px;
+}
+.summary .block .v {
+  font-size: 1.5rem;
+}
+.summary .new {
+  border-radius: 16px;
+  background: var(--ok-tint);
+  padding: 14px 18px;
+  display: grid;
+  gap: 4px;
+}
+.summary .new .v {
+  font-size: 1.6rem;
+  font-weight: 500;
+}
+.summary .new a {
+  color: inherit;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .num {
+    font-size: 2.5rem;
+  }
+  .prac {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: 32px;
+    row-gap: 6px;
+  }
+  .barrow {
+    grid-column: 1 / -1;
+  }
+  .stage .staff {
+    max-width: none;
+  }
+  .q {
+    font-size: 1.15rem;
+  }
+  .answer {
+    align-content: center;
+    min-height: 0;
+    margin-top: 0;
+  }
+  .slot {
+    align-content: center;
+  }
+  .anchor {
+    position: static;
+  }
+  .anchor .slot {
+    bottom: 0;
+    min-height: 100%;
+  }
+  .btns button {
+    height: 58px;
+    font-size: 1.55rem;
+  }
+  .btns.fing button {
+    height: min(200px, calc(100vh - 170px));
+  }
+  .btns.staffs button {
+    height: min(120px, calc(100vh - 190px));
+  }
+  .panel {
+    padding: 12px 16px;
+  }
+  .panel .fl {
+    height: min(132px, calc(100vh - 210px));
+  }
+  .panel .name {
+    font-size: 2.4rem;
+  }
+  .panel .head {
+    font-size: 1.15rem;
+  }
+  .panel .sub,
+  .panel .tip {
+    font-size: 0.92rem;
+    line-height: 1.25;
+  }
+  .panel .txt {
+    gap: 5px;
+  }
+  .go {
+    height: 50px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .okline,
+  .slot {
+    animation: none;
+  }
+}
+
+.learnpick {
+  gap: 12px;
+}
+.learnpick .quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.notechips .chip {
+  min-width: 52px;
+  min-height: 42px;
+  font-size: 1.1rem;
+}
+/* Lied bearbeiten: Die Seite zeigt nur noch das Bearbeiten mit seiner Vorschau, das Notenbild nicht doppelt */
+.songpage.editing .scoretools,
+.songpage.editing .keypanel,
+.songpage.editing .scorebox,
+.songpage.editing .stanzas,
+.songpage.editing .credit,
+.songpage.editing .player,
+.songpage.editing .floatctl,
+.songpage.editing .ownnotes {
+  display: none;
+}
+.songpage.editing {
+  padding-bottom: 28px;
+}

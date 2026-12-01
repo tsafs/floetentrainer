@@ -95,8 +95,47 @@ for (const size of SIZES) {
       await page.getByTestId("meta").getByRole("button", { name: "Kinderlieder" }).click();
       await shot(page, "e2-einordnen", true);
       await page.goto("./#/lied/xml-test-lied");
-      await page.getByRole("button", { name: "Titel und Einordnung ändern" }).click();
+      await page.getByRole("button", { name: "Lied bearbeiten" }).click();
       await shot(page, "e3-aendern", true);
+    });
+
+    test("Tonart, Vorschau, Bearbeiten", async ({ page }) => {
+      await open(page, "#/lied-hinzufuegen");
+      await page.getByTestId("abc-text").fill(readFileSync(fileURLToPath(new URL("../unit/abc/waltzing-matilda.abc", import.meta.url)), "utf8"));
+      await page.getByRole("button", { name: "Noten lesen" }).click();
+      await page.getByTestId("tune-0").locator("label").click();
+      await page.getByTestId("tune-0").scrollIntoViewIfNeeded();
+      await shot(page, "e4-vorschau");
+      await page.goto("./#/lied/jingle-bells");
+      await page.getByTestId("key-btn").click();
+      await page.getByRole("button", { name: "Einen Halbton höher" }).click();
+      await page.getByRole("button", { name: "Einen Halbton höher" }).click();
+      await shot(page, "k1-tonart");
+      await page.goto("./#/lied/xml-test-lied");
+      await page.getByRole("button", { name: "Lied bearbeiten" }).click();
+      await page.waitForTimeout(400);
+      await shot(page, "e5-bearbeiten", true);
+    });
+
+    test("Töne lernen", async ({ page }) => {
+      await open(page, "#/lernen");
+      await page.getByRole("button", { name: "Alle ohne Vorzeichen" }).click();
+      await shot(page, "n1-auswahl", true);
+      await page.getByRole("button", { name: "Üben" }).click();
+      const card = (kind: string, id: string, choices: string[]) =>
+        page.evaluate(([k, i, c]) => (window as unknown as { __learnCard(k: string, i: string, c: string[]): void }).__learnCard(k as string, i as string, c as unknown as string[]), [kind, id, choices] as const);
+      await card("intro", "fis1", []);
+      await shot(page, "n2-neu");
+      await card("name", "fis1", ["f1", "fis1", "g1", "e1"]);
+      await shot(page, "n3-name");
+      await card("griff", "b1", ["a1", "h1", "b1", "gis1"]);
+      await page.locator('[data-choice="b1"]').click();
+      await page.clock.runFor(400); // Einblenden der Rückmeldung
+      await shot(page, "n4-griff-richtig");
+      await card("note", "es1", ["e1", "d1", "es1", "f1"]);
+      await page.locator('[data-choice="e1"]').click();
+      await page.clock.runFor(400);
+      await shot(page, "n5-note-falsch");
     });
 
     test("Grifftabelle, Tonseite, Einstellungen, Menü", async ({ page }) => {

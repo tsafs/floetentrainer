@@ -21,7 +21,7 @@ test("Einträge in der abgestimmten Reihenfolge, Fokus auf dem ersten, aktuelle 
   await expect(menuBtn(page)).toHaveAttribute("aria-controls", "menu");
   await openMenu(page);
   const links = menu(page).getByRole("link");
-  await expect(links).toHaveText(["Liederbuch", "Lied hinzufügen", "Grifftabelle", "Einstellungen"]);
+  await expect(links).toHaveText(["Liederbuch", "Lied hinzufügen", "Töne lernen", "Grifftabelle", "Einstellungen"]);
   await expect(links.first()).toBeFocused();
   await expect(menu(page).locator('[aria-current="page"]')).toHaveText("Liederbuch");
   // Der Rest der Seite ist gesperrt
@@ -138,11 +138,11 @@ test("Querformat 740 × 360: alle Einträge ohne Scrollen sichtbar", async ({ pa
   const box = (await menu(page).boundingBox())!;
   expect(box.x + box.width).toBeCloseTo(740, 0); // rechts angedockt
   const links = menu(page).getByRole("link");
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     await expect(links.nth(i)).toBeInViewport({ ratio: 1 });
     expect((await links.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
-  await links.nth(3).click();
+  await links.nth(4).click();
   await expect(page.getByRole("heading", { name: "Einstellungen" })).toBeVisible();
 });
 

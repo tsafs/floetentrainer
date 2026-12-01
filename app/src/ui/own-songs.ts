@@ -1,20 +1,30 @@
 // Eigene Lieder in der Oberfläche: Seite „Lied hinzufügen“ (#/lied-hinzufuegen), Kasten auf der Liedseite
-// (Hinweise, Weggelassenes, Merkmale ändern, Löschen) und die Seite für ein Lied, das sich nicht mehr lesen
+// (Hinweise, Weggelassenes, Lied bearbeiten, Löschen) und die Seite für ein Lied, das sich nicht mehr lesen
 // lässt.
 //
 // Ablauf beim Hinzufügen: ABC- oder MusicXML-Datei (.abc, .musicxml, .xml, .mxl) wählen oder Text einfügen →
-// „Noten lesen“ → gefundene Stücke erscheinen mit Tonart, Taktart, Weggelassenem und Hinweisen zum
-// Tonumfang; nicht lesbare Stücke stehen darunter mit Grund. Bei mehreren Stücken wählt sie aus (einzeln
-// oder alle). Darunter wählt sie Komponist, Rubriken und Stimmungen (gelten für alle gewählten Stücke),
-// dann „Übernehmen“. Liegt ein Stück daneben, passt aber eine Oktave verschoben, ist „Eine Oktave
-// höher/tiefer setzen“ schon angehakt.
+// „Noten lesen“ → gefundene Stücke erscheinen; nicht lesbare stehen darunter mit Grund. Bei mehreren Stücken
+// wählt sie aus. Jedes gewählte Stück zeigt Titel (änderbar, mit Hinweis, wenn es den Titel schon gibt),
+// Tonart (− / +, vorgeschlagen so, dass es gut für die Flöte liegt), Grundtempo, das Notenbild als Vorschau
+// und „Probe hören“. Darunter Komponist, Rubriken und Stimmungen (für alle gewählten Stücke), dann
+// „Übernehmen“.
+//
+// Lied bearbeiten (auf der Liedseite eigener Lieder): Titel, Komponist, Rubriken, Stimmungen, Grundtempo und
+// der Notentext (ABC; ein MusicXML-Lied wird dafür in ABC umgewandelt) mit Vorschau beim Tippen.
 
-import { COMPOSER_MAX, GENRES, MOODS, TITLE_MAX, type Genre, type Mood, type OctaveShift } from "../store/data";
+import { songPlayer } from "../audio/song-player";
+import { BPM_MAX, BPM_MIN, COMPOSER_MAX, GENRES, MOODS, TITLE_MAX, type Genre, type Mood } from "../store/data";
+import { parseAbc } from "../songs/abc";
+import { renderScore } from "../songs/engrave";
+import { musicXmlToAbc } from "../songs/musicxml";
+import { baseTempo, secPerQuarter } from "../songs/tempo";
+import { buildTimeline } from "../songs/timeline";
+import { suggestTranspose, transposeSong, TRANSPOSE_MAX } from "../songs/transpose";
+import { beatMarkSvg, keyHint, rangeText } from "./songs";
 import { GENRE_LABEL, MOOD_LABEL } from "../songs/catalog";
 import { dayKey } from "../store/dates";
-import type { AbcTune } from "../songs/abc";
 import type { Song } from "../songs/model";
-import { addOwnSongs, kb, LARGE_INPUT, ownSize, readFileImport, readTextImport, removeOwnSong, type ImportResult, type OwnEntry } from "../songs/own";
+import { addOwnSongs, kb, LARGE_INPUT, ownSize, readFileImport, readTextImport, removeOwnSong, titleTaken, type ImportResult, type OwnEntry } from "../songs/own";
 import { FLUTE_HIGH, FLUTE_LOW, type OutsideNote } from "../songs/range";
 import { esc, ICON_BACK, menuSlot, plural, type Ctx, type View } from "./common";
 
@@ -53,25 +63,24 @@ function metaHtml(song: Song): string {
   return `${esc(song.keyName)} · <span class="ts">${song.time.num}/${song.time.den}-Takt</span>`;
 }
 
-/** Hinweis zum Tonumfang vor dem Übernehmen; bei möglicher Verschiebung mit Haken (Standard: an). */
-function rangeHtml(tune: AbcTune, i: number, shift: OctaveShift): string {
-  const r = tune.range;
-  if (r.ok) return "";
-  if (r.shift) {
-    const up = r.shift > 0;
-    const low = tune.song.range.low;
-    const high = tune.song.range.high;
-    const why = up
-      ? `Das Stück liegt für die Sopranflöte zu tief (tiefster Ton ${pitchHtml(low)}).`
-      : `Das Stück liegt für die Sopranflöte zu hoch (höchster Ton ${pitchHtml(high)}).`;
-    return (
-      `<div class="shiftbox"><p>${why} Eine Oktave ${up ? "höher" : "tiefer"} passt es genau.</p>` +
-      `<label class="tick"><input type="checkbox" data-shift="${i}" data-testid="shift-${i}"${shift ? " checked" : ""}>${CHECK}` +
-      `<span>Eine Oktave ${up ? "höher" : "tiefer"} setzen</span></label></div>`
-    );
-  }
-  return `<p class="note" data-testid="outside-${i}">Außerhalb der Sopranflöte (${RANGE_HTML}): ${outsideHtml(r.outside)}. Anhören lässt es sich trotzdem.</p>`;
+/** Vorschau eines Lieds (kleines Notenbild) in el */
+function preview(el: HTMLElement | null, song: Song): void {
+  if (!el) return;
+  const w = Math.floor(el.clientWidth) || 320;
+  el.replaceChildren(renderScore(song, { width: w, sp: Math.max(5.5, Math.min(7, w / 52)) }).el);
 }
+
+/** − Wert + als kleine Stufenleiste */
+function stepRow(label: string, act: string, value: string, canDown: boolean, canUp: boolean, testid: string): string {
+  return (
+    `<div class="steprow"><span class="slab">${label}</span>` +
+    `<button class="tstep" data-act="${act}-down" aria-label="${label}: weniger"${canDown ? "" : " disabled"}>−</button>` +
+    `<output data-testid="${testid}"${act.includes("bpm") ? ' class="inl"' : ""}>${value}</output>` +
+    `<button class="tstep" data-act="${act}-up" aria-label="${label}: mehr"${canUp ? "" : " disabled"}>+</button></div>`
+  );
+}
+
+const BPM_STEP = 4;
 
 // ---------------------------------------------------------------- Merkmale wählen
 
@@ -125,25 +134,57 @@ interface Source {
   res: ImportResult;
 }
 
+/** Einstellungen je Stück vor dem Übernehmen */
+interface TuneSetup {
+  title: string;
+  shift: number;
+  /** Grundtempo (Schläge pro Minute) */
+  bpm: number;
+  /** Grundtempo aus der Datei bzw. nach Taktart (nur Abweichungen werden gespeichert) */
+  bpm0: number;
+}
+
 export const songAddView: View = (root, ctx) => {
   let src: Source | null = null;
   /** gewählte Stücke (Index in src.res.tunes) */
   let chosen = new Set<number>();
-  /** Oktavverschiebung je Stück */
-  let shifts: OctaveShift[] = [];
+  let setups: TuneSetup[] = [];
   let pasted = "";
   let message: string | null = null;
   let meta: MetaPick = { composer: "", genres: [], moods: [] };
+  /** Stück, das gerade zur Probe klingt */
+  let probe: number | null = null;
 
   const load = (name: string | null, res: ImportResult) => {
+    stopProbe();
     src = { name, res };
     meta = { composer: "", genres: [], moods: [] };
-    shifts = res.tunes.map((t) => (t.tune.range.shift ?? 0) as OctaveShift);
+    setups = res.tunes.map((t) => {
+      const bpm0 = Math.round(baseTempo(t.tune.song).bpm);
+      return { title: t.tune.title, shift: suggestTranspose(t.tune.song), bpm: bpm0, bpm0 };
+    });
     chosen = new Set(res.tunes.length === 1 ? [0] : []);
     message = null;
     render();
     root.querySelector<HTMLElement>(".addres")?.scrollIntoView?.({ block: "nearest" });
   };
+
+  /** Stück i mit gewählter Tonart und gewähltem Grundtempo */
+  const songOf = (i: number): Song => {
+    const s = transposeSong(src!.res.tunes[i].tune.song, setups[i].shift);
+    const out = s === src!.res.tunes[i].tune.song ? structuredClone(s) : s;
+    out.tempo = { beat: baseTempo(out).beat, bpm: setups[i].bpm };
+    return out;
+  };
+
+  function stopProbe() {
+    if (probe !== null && songPlayer.playing) songPlayer.stop();
+    probe = null;
+    root.querySelectorAll<HTMLButtonElement>('[data-act="probe"]').forEach((b) => {
+      b.textContent = "Probe hören";
+      b.classList.remove("on");
+    });
+  }
 
   const inputHtml = () => `
   <section class="addsrc">
@@ -157,20 +198,40 @@ export const songAddView: View = (root, ctx) => {
     <button class="big" data-act="read"${pasted.trim() ? "" : " disabled"}>Noten lesen</button>
   </section>`;
 
+  /** Einstellungen und Vorschau eines gewählten Stücks */
+  const detailHtml = (i: number) => {
+    const { tune } = src!.res.tunes[i];
+    const st = setups[i];
+    const song = songOf(i);
+    const dup = titleTaken(ctx.data, st.title);
+    const b = baseTempo(song);
+    return (
+      `<label class="field"><span>Titel</span><input type="text" maxlength="${TITLE_MAX}" value="${esc(st.title)}" data-title="${i}" data-testid="title-${i}" autocomplete="off"></label>` +
+      `<p class="note warn" data-testid="dup-${i}"${dup ? "" : " hidden"}>Ein Lied mit diesem Titel steht schon im Liederbuch. Du kannst den Titel oben ändern.</p>` +
+      stepRow("Tonart", "shift", `<b>${esc(song.keyName)}</b><small>${rangeText(song)}</small>`, st.shift > -TRANSPOSE_MAX, st.shift < TRANSPOSE_MAX, `key-${i}`) +
+      `<p class="note soft khint" data-testid="keyhint-${i}">${keyHint(tune.song, song, st.shift)}${st.shift && st.shift === suggestTranspose(tune.song) ? " – vorgeschlagen, damit es gut für die Flöte liegt." : ""}</p>` +
+      stepRow("Grundtempo", "bpm", `${beatMarkSvg(b.beat)}<span class="eq"> = </span>${st.bpm}`, st.bpm - BPM_STEP >= BPM_MIN, st.bpm + BPM_STEP <= BPM_MAX, `bpm-${i}`) +
+      `<div class="pv" data-pv="${i}" data-testid="preview-${i}" aria-label="Vorschau"></div>` +
+      `<button class="pilltog probe${probe === i ? " on" : ""}" data-act="probe" data-i="${i}" data-testid="probe-${i}">${probe === i ? "Stopp" : "Probe hören"}</button>`
+    );
+  };
+
   const tuneHtml = (i: number) => {
     const { tune } = src!.res.tunes[i];
     const many = src!.res.tunes.length > 1;
-    const head = `<span class="st">${esc(tune.title)}</span><span class="sm">${metaHtml(tune.song)}${tune.number != null && many ? ` · Nr. ${tune.number}` : ""}</span>`;
+    const fits = suggestTranspose(tune.song) === 0;
+    const head =
+      `<span class="st">${esc(tune.title)}</span><span class="sm">${metaHtml(tune.song)}${tune.number != null && many ? ` · Nr. ${tune.number}` : ""} · ${rangeText(tune.song)}</span>` +
+      (many && fits ? `<span class="fits">passt ohne Verschieben</span>` : "");
     return (
-      `<li class="pick${chosen.has(i) ? " on" : ""}" data-testid="tune-${i}">` +
+      `<li class="pick${chosen.has(i) ? " on" : ""}" data-testid="tune-${i}" data-i="${i}">` +
       (many
         ? `<label class="pk"><input type="checkbox" data-pick="${i}"${chosen.has(i) ? " checked" : ""}>${CHECK}<span class="pt">${head}</span></label>`
         : `<div class="pk one"><span class="pt">${head}</span></div>`) +
       `<div class="pd">` +
       (tune.omitted.length ? `<p class="note" data-testid="omitted-${i}">Weggelassen: ${tune.omitted.map(esc).join(", ")}.</p>` : "") +
-      `<p class="note soft">Umfang ${pitchHtml(tune.song.range.low)}–${pitchHtml(tune.song.range.high)} · ${tune.song.notes.length} Noten · ${tune.song.bars.length} Takte</p>` +
       (tune.hints.length ? `<p class="note">Hinweis: ${tune.hints.map(esc).join("; ")}.</p>` : "") +
-      rangeHtml(tune, i, shifts[i]) +
+      (chosen.has(i) ? `<div class="detail" data-detail="${i}">${detailHtml(i)}</div>` : "") +
       `</div></li>`
     );
   };
@@ -222,6 +283,52 @@ export const songAddView: View = (root, ctx) => {
     bind();
   }
 
+  /** nur die Einstellungen eines Stücks neu zeichnen (Titelfeld der anderen bleibt, wie es ist) */
+  function renderDetail(i: number) {
+    const el = root.querySelector<HTMLElement>(`[data-detail="${i}"]`);
+    if (!el) return;
+    el.innerHTML = detailHtml(i);
+    bindDetail(el, i);
+  }
+
+  function bindDetail(el: HTMLElement, i: number) {
+    const st = setups[i];
+    preview(el.querySelector<HTMLElement>(".pv"), songOf(i));
+    const ti = el.querySelector<HTMLInputElement>("[data-title]")!;
+    const dup = el.querySelector<HTMLElement>(`[data-testid="dup-${i}"]`)!;
+    ti.addEventListener("input", () => {
+      st.title = ti.value;
+      dup.hidden = !titleTaken(ctx.data, st.title);
+    });
+    const on = (act: string, fn: () => void) => el.querySelector(`[data-act="${act}"]`)?.addEventListener("click", fn);
+    const change = (fn: () => void) => () => {
+      stopProbe();
+      fn();
+      renderDetail(i);
+    };
+    on("shift-down", change(() => (st.shift = Math.max(-TRANSPOSE_MAX, st.shift - 1))));
+    on("shift-up", change(() => (st.shift = Math.min(TRANSPOSE_MAX, st.shift + 1))));
+    on("bpm-down", change(() => (st.bpm = Math.max(BPM_MIN, st.bpm - BPM_STEP))));
+    on("bpm-up", change(() => (st.bpm = Math.min(BPM_MAX, st.bpm + BPM_STEP))));
+    on("probe", () => {
+      if (probe === i) {
+        stopProbe();
+        return;
+      }
+      stopProbe();
+      const song = songOf(i);
+      probe = i;
+      const btn = el.querySelector<HTMLButtonElement>('[data-act="probe"]')!;
+      btn.textContent = "Stopp";
+      btn.classList.add("on");
+      songPlayer.play(buildTimeline(song), {
+        secPerQuarter: secPerQuarter(song, 100),
+        countIn: true,
+        onEnd: () => stopProbe(),
+      });
+    });
+  }
+
   function bind() {
     const on = (act: string, fn: () => void) => root.querySelector(`[data-act="${act}"]`)?.addEventListener("click", fn);
     const file = root.querySelector<HTMLInputElement>('input[type="file"]');
@@ -241,6 +348,7 @@ export const songAddView: View = (root, ctx) => {
       if (pasted.trim()) load(null, readTextImport(pasted));
     });
     on("again", () => {
+      stopProbe();
       src = null;
       render();
     });
@@ -249,6 +357,7 @@ export const songAddView: View = (root, ctx) => {
       render();
     });
     on("none", () => {
+      stopProbe();
       chosen = new Set();
       render();
     });
@@ -256,16 +365,14 @@ export const songAddView: View = (root, ctx) => {
       cb.addEventListener("change", () => {
         const i = Number(cb.dataset.pick);
         if (cb.checked) chosen.add(i);
-        else chosen.delete(i);
+        else {
+          chosen.delete(i);
+          if (probe === i) stopProbe();
+        }
         render();
       }),
     );
-    root.querySelectorAll<HTMLInputElement>("[data-shift]").forEach((cb) =>
-      cb.addEventListener("change", () => {
-        const i = Number(cb.dataset.shift);
-        shifts[i] = cb.checked ? (src!.res.tunes[i].tune.range.shift ?? 0) : 0;
-      }),
-    );
+    root.querySelectorAll<HTMLElement>("[data-detail]").forEach((el) => bindDetail(el, Number(el.dataset.detail)));
     const metaEl = root.querySelector<HTMLElement>(".metapick");
     if (metaEl) bindMeta(metaEl, meta);
     on("take", () => take());
@@ -273,11 +380,22 @@ export const songAddView: View = (root, ctx) => {
 
   function take() {
     if (!src || !chosen.size) return;
+    stopProbe();
     const items = src.res.tunes;
     const composer = (meta.composer.trim() || composerGuess()).slice(0, COMPOSER_MAX);
     const picks = [...chosen]
       .sort((a, b) => a - b)
-      .map((i) => ({ item: items[i], shift: shifts[i], meta: { composer: meta.composer.trim() ? composer : "", genres: meta.genres, moods: meta.moods } }));
+      .map((i) => ({
+        item: items[i],
+        shift: setups[i].shift,
+        meta: {
+          title: setups[i].title.slice(0, TITLE_MAX),
+          bpm: setups[i].bpm !== setups[i].bpm0 ? setups[i].bpm : undefined,
+          composer: meta.composer.trim() ? composer : "",
+          genres: meta.genres,
+          moods: meta.moods,
+        },
+      }));
     const before = ctx.data.ownSongs.length;
     const added = addOwnSongs(ctx.data, picks);
     ctx.save();
@@ -298,6 +416,7 @@ export const songAddView: View = (root, ctx) => {
   }
 
   render();
+  return () => stopProbe();
 };
 
 // ---------------------------------------------------------------- Kasten auf der Liedseite
@@ -308,14 +427,21 @@ export const songAddView: View = (root, ctx) => {
  */
 export function mountOwnBox(el: HTMLElement, ctx: Ctx, entry: OwnEntry, onDelete: () => void = () => {}, onChange: () => void = () => {}): void {
   let confirm = false;
-  let editing: (MetaPick & { title: string }) | null = null;
+  let editing: (MetaPick & { title: string; bpm: number; text: string }) | null = null;
+  /** Notentext beim Öffnen (nur geändert speichern) */
+  let text0 = "";
+  let previewTimer = 0;
   const o = entry.stored;
   const title = entry.song?.title ?? (o.title || "Ohne Titel");
+  const beat = entry.song ? baseTempo(entry.song).beat : 1;
   const draw = () => {
+    // Beim Bearbeiten nur die Vorschau zeigen: Notenbild, Bedienleiste usw. der Seite treten zurück
+    el.closest("main")?.classList.toggle("editing", !!editing);
     const t = entry.tune;
     const lines: string[] = [];
     const when = o.added ? ` am ${formatDay(o.added)}` : "";
-    lines.push(`<p>Eigenes Lied, eingelesen${when}${o.shift ? ` und eine Oktave ${o.shift > 0 ? "höher" : "tiefer"} gesetzt` : ""}.</p>`);
+    const sh = Math.abs(o.shift);
+    lines.push(`<p>Eigenes Lied, eingelesen${when}${o.shift ? ` und ${sh % 12 === 0 ? `${sh === 12 ? "eine Oktave" : `${sh / 12} Oktaven`}` : `${sh} Halbt${sh === 1 ? "on" : "öne"}`} ${o.shift > 0 ? "höher" : "tiefer"} gesetzt` : ""}.</p>`);
     if (t?.omitted.length) lines.push(`<p data-testid="own-omitted">Weggelassen: ${t.omitted.map(esc).join(", ")}.</p>`);
     if (t?.hints.length) lines.push(`<p>Hinweis: ${t.hints.map(esc).join("; ")}.</p>`);
     const song = entry.song;
@@ -328,22 +454,74 @@ export function mountOwnBox(el: HTMLElement, ctx: Ctx, entry: OwnEntry, onDelete
     el.innerHTML =
       `<div class="ownnotes">${lines.join("")}</div>` +
       (editing
-        ? `<div class="ownedit"><label class="field"><span>Titel</span><input type="text" maxlength="${TITLE_MAX}" value="${esc(editing.title)}" data-testid="meta-title" autocomplete="off"></label>${metaHtml2(editing, entry.song?.composer ?? "")}<div class="btnrow"><button class="big" data-act="edit-ok">Übernehmen</button><button class="big alt" data-act="edit-no">Abbrechen</button></div></div>`
-        : `<button class="big alt" data-act="edit">Titel und Einordnung ändern</button>`) +
+        ? `<div class="ownedit"><h3>Lied bearbeiten</h3><label class="field"><span>Titel</span><input type="text" maxlength="${TITLE_MAX}" value="${esc(editing.title)}" data-testid="meta-title" autocomplete="off"></label>` +
+          `<p class="note warn" data-testid="meta-dup" hidden>Ein anderes Lied hat schon diesen Titel.</p>` +
+          metaHtml2(editing, entry.song?.composer ?? "") +
+          stepRow("Grundtempo", "ebpm", bpmHtml(editing.bpm, beat), editing.bpm - BPM_STEP >= BPM_MIN, editing.bpm + BPM_STEP <= BPM_MAX, "edit-bpm") +
+          `<label class="field"><span>Notentext (ABC)${o.format === "musicxml" ? " – aus MusicXML umgewandelt; gespeichert wird dann der ABC-Text" : ""}</span><textarea rows="9" spellcheck="false" autocapitalize="off" autocomplete="off" data-testid="edit-text">${esc(editing.text)}</textarea></label>` +
+          `<p class="note warn" data-testid="edit-error" hidden></p>` +
+          `<div class="pv" data-testid="edit-preview" aria-label="Vorschau"></div>` +
+          `<div class="btnrow"><button class="big" data-act="edit-ok">Übernehmen</button><button class="big alt" data-act="edit-no">Abbrechen</button></div></div>`
+        : `<button class="big alt" data-act="edit">Lied bearbeiten</button>`) +
       (confirm
         ? `<div class="confirm"><p>„${esc(title)}“ wirklich löschen? Das gemerkte Tempo geht mit verloren.</p><div class="btnrow"><button class="big danger" data-act="del-yes">Ja, löschen</button><button class="big alt" data-act="del-no">Abbrechen</button></div></div>`
         : `<button class="big alt" data-act="del">Lied löschen</button>`);
     const on = (act: string, fn: () => void) => el.querySelector(`[data-act="${act}"]`)?.addEventListener("click", fn);
     const ed = el.querySelector<HTMLElement>(".ownedit");
     if (ed && editing) {
-      bindMeta(ed, editing);
+      const e = editing;
+      bindMeta(ed, e);
       const ti = ed.querySelector<HTMLInputElement>('[data-testid="meta-title"]')!;
-      ti.addEventListener("input", () => (editing!.title = ti.value));
+      const dup = ed.querySelector<HTMLElement>('[data-testid="meta-dup"]')!;
+      const checkDup = () => (dup.hidden = !titleTaken(ctx.data, e.title, o.id));
+      ti.addEventListener("input", () => {
+        e.title = ti.value;
+        checkDup();
+      });
+      checkDup();
+      const bpmOut = ed.querySelector<HTMLOutputElement>('[data-testid="edit-bpm"]')!;
+      const stepBpm = (d: number) => {
+        e.bpm = Math.max(BPM_MIN, Math.min(BPM_MAX, e.bpm + d * BPM_STEP));
+        bpmOut.innerHTML = bpmHtml(e.bpm, beat);
+        (ed.querySelector('[data-act="ebpm-down"]') as HTMLButtonElement).disabled = e.bpm - BPM_STEP < BPM_MIN;
+        (ed.querySelector('[data-act="ebpm-up"]') as HTMLButtonElement).disabled = e.bpm + BPM_STEP > BPM_MAX;
+      };
+      on("ebpm-down", () => stepBpm(-1));
+      on("ebpm-up", () => stepBpm(1));
+      const ta = ed.querySelector<HTMLTextAreaElement>('[data-testid="edit-text"]')!;
+      const err = ed.querySelector<HTMLElement>('[data-testid="edit-error"]')!;
+      const pv = ed.querySelector<HTMLElement>('[data-testid="edit-preview"]')!;
+      const okBtn = ed.querySelector<HTMLButtonElement>('[data-act="edit-ok"]')!;
+      /** Notentext lesen und Vorschau zeigen; Fehler sperren „Übernehmen“ */
+      const refresh = () => {
+        const r = readEdited(e.text, o.shift);
+        err.hidden = !r.error;
+        err.textContent = r.error ?? "";
+        okBtn.disabled = !!r.error;
+        if (r.song) preview(pv, r.song);
+        else pv.replaceChildren();
+      };
+      ta.addEventListener("input", () => {
+        e.text = ta.value;
+        window.clearTimeout(previewTimer);
+        previewTimer = window.setTimeout(refresh, 250);
+      });
+      refresh();
     }
     on("edit", () => {
-      editing = { title: title, composer: o.composer, genres: [...o.genres], moods: [...o.moods] };
+      let text = o.source;
+      if (o.format === "musicxml") {
+        try {
+          text = musicXmlToAbc(o.source).abc;
+        } catch {
+          text = "";
+        }
+      }
+      text0 = text;
+      const bpm = entry.song ? Math.round(baseTempo(entry.song).bpm) : 100;
+      editing = { title, composer: o.composer, genres: [...o.genres], moods: [...o.moods], bpm, text };
       draw();
-      el.querySelector<HTMLElement>(".ownedit")?.scrollIntoView?.({ block: "nearest" });
+      el.querySelector<HTMLElement>(".ownedit")?.scrollIntoView?.({ block: "start" });
     });
     on("edit-no", () => {
       editing = null;
@@ -351,6 +529,17 @@ export function mountOwnBox(el: HTMLElement, ctx: Ctx, entry: OwnEntry, onDelete
     });
     on("edit-ok", () => {
       if (!editing) return;
+      if (editing.text !== text0) {
+        const r = parseAbc(editing.text);
+        const tune = r.tunes[0];
+        if (!tune) return;
+        o.format = "abc";
+        o.source = editing.text;
+        o.number = tune.number;
+        o.index = 0;
+      }
+      const songBpm = entry.song ? Math.round(baseTempo(entry.song).bpm) : 0;
+      if (editing.bpm !== songBpm) o.bpm = editing.bpm;
       const t = editing.title.trim().slice(0, TITLE_MAX);
       if (t) o.title = t;
       o.composer = editing.composer.trim().slice(0, COMPOSER_MAX);
@@ -378,6 +567,25 @@ export function mountOwnBox(el: HTMLElement, ctx: Ctx, entry: OwnEntry, onDelete
     });
   };
   draw();
+}
+
+/** „♩ = 96“ */
+function bpmHtml(bpm: number, beat = 1): string {
+  return `${beatMarkSvg(beat)}<span class="eq">\u2009=\u2009</span>${bpm}`;
+}
+
+/** bearbeiteten Notentext lesen: erstes Stück, mit der Verschiebung des Lieds; sonst ein Fehler */
+function readEdited(text: string, shift: number): { song: Song | null; error: string | null } {
+  if (!text.trim()) return { song: null, error: "Der Notentext ist leer." };
+  let r;
+  try {
+    r = parseAbc(text);
+  } catch {
+    return { song: null, error: "Der Notentext lässt sich nicht lesen." };
+  }
+  const tune = r.tunes[0];
+  if (!tune) return { song: null, error: r.errors[0]?.message ?? "Keine Noten gefunden." };
+  return { song: transposeSong(tune.song, shift), error: null };
 }
 
 /** Töne außerhalb c¹–d³ in der Schreibweise des Lieds */
