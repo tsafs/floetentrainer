@@ -25,6 +25,8 @@ import { songById } from "../songs/library";
 import type { NoteEvent, Song } from "../songs/model";
 import { ownEntryById } from "../songs/own";
 import { baseTempo, clampPercent, secPerQuarter, TEMPO_MAX, TEMPO_MIN } from "../songs/tempo";
+import { FLUTE_HIGH, FLUTE_LOW } from "../songs/range";
+import { transposeSong, TRANSPOSE_MAX } from "../songs/transpose";
 import { buildTimeline, fromBarTimeline, sectionTimeline, type Timeline } from "../songs/timeline";
 import { isFav, isKnown, markRecent, toggleFav, toggleKnown, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, type Sound } from "../store/data";
 import { esc, ICON_BACK, ICON_KNOWN, menuSlot, type View } from "./common";
@@ -124,6 +126,28 @@ interface Section {
   to: number;
 }
 
+// ---------------------------------------------------------------- Tonart
+
+/** Tonart-Feld offen (bleibt beim Neuzeichnen nach einem Wechsel offen) */
+let keyPanelOpen = false;
+
+/** „Umfang c¹–f²“ */
+export function rangeText(song: Song): string {
+  return `${midiNameHtml(song.range.low.midi)}–${midiNameHtml(song.range.high.midi)}`;
+}
+
+/** Hinweis unter der Tonart: Original, Verschiebung, Töne außerhalb der Flöte bzw. sehr hohe Töne */
+export function keyHint(original: Song, song: Song, t: number): string {
+  const parts: string[] = [];
+  if (t) parts.push(`Original: ${esc(original.keyName)} · ${t > 0 ? "+" : "−"}${Math.abs(t)} Halbt${Math.abs(t) === 1 ? "on" : "öne"}`);
+  else parts.push("Wie notiert.");
+  const lo = song.range.low.midi;
+  const hi = song.range.high.midi;
+  if (lo < FLUTE_LOW || hi > FLUTE_HIGH) parts.push(`<span class="warn">Einige Töne liegen außerhalb der Flöte (c¹–d³).</span>`);
+  else if (hi > 79) parts.push(`<span class="warn">Sehr hohe Töne bis ${midiNameHtml(hi)}.</span>`);
+  return parts.join(" ");
+}
+
 // ---------------------------------------------------------------- Liedseite
 
 export const songView: View = (root, ctx) => {
@@ -138,9 +162,12 @@ export const songView: View = (root, ctx) => {
     ctx.go("#/");
     return;
   }
-  const song: Song = found;
-  markRecent(ctx.data, song.id);
+  const original: Song = found;
+  markRecent(ctx.data, original.id);
   ctx.save();
+  // Tonart: je Lied gewählte Verschiebung in Halbtönen
+  const transpose = ctx.data.songs[original.id]?.transpose ?? 0;
+  const song: Song = transposeSong(original, transpose);
 
   const noteById = new Map<number, NoteEvent>(song.notes.map((n) => [n.id, n]));
   const full = buildTimeline(song);
@@ -163,10 +190,24 @@ export const songView: View = (root, ctx) => {
     ${menuSlot()}
   </header>
   <div class="scoretools">
+    <button class="keybtn${transpose ? " moved" : ""}" data-act="key" aria-expanded="${keyPanelOpen}" aria-controls="keypanel" data-testid="key-btn"><span class="kl">Tonart</span> ${esc(song.keyName.replace(/ \(.*\)$/, ""))}</button>
     <div class="zoom" role="group" aria-label="Notengröße">
       <button class="iconbtn sm" data-act="smaller" aria-label="Noten kleiner" title="Noten kleiner">${ICON_ZOOM_OUT}</button>
       <button class="iconbtn sm" data-act="bigger" aria-label="Noten größer" title="Noten größer">${ICON_ZOOM_IN}</button>
     </div>
+  </div>
+  <div class="keypanel" id="keypanel" data-testid="key-panel"${keyPanelOpen ? "" : " hidden"}>
+    <div class="krow">
+      <button class="tstep" data-act="key-down" aria-label="Einen Halbton tiefer"${transpose <= -TRANSPOSE_MAX ? " disabled" : ""}>−</button>
+      <output data-testid="key-out"><b>${esc(song.keyName)}</b><small>${rangeText(song)}</small></output>
+      <button class="tstep" data-act="key-up" aria-label="Einen Halbton höher"${transpose >= TRANSPOSE_MAX ? " disabled" : ""}>+</button>
+    </div>
+    <div class="krow2">
+      <button class="pilltog" data-act="oct-down"${transpose - 12 < -TRANSPOSE_MAX ? " disabled" : ""}>Oktave tiefer</button>
+      <button class="pilltog" data-act="oct-up"${transpose + 12 > TRANSPOSE_MAX ? " disabled" : ""}>Oktave höher</button>
+      <button class="pilltog" data-act="key-reset"${transpose ? "" : " disabled"}>Original</button>
+    </div>
+    <p class="khint" data-testid="key-hint">${keyHint(original, song, transpose)}</p>
   </div>
   <div class="scorebox" data-testid="score"></div>
   ${stanzasHtml(song)}
@@ -512,6 +553,31 @@ export const songView: View = (root, ctx) => {
     (main.querySelector('[data-act="bigger"]') as HTMLButtonElement).disabled = zoom >= ZOOM_MAX;
     main.dataset.zoom = String(zoom);
   };
+  // ------------------------------------------------------------ Tonart
+  const keyPanel = main.querySelector(".keypanel") as HTMLElement;
+  main.querySelector('[data-act="key"]')!.addEventListener("click", (e) => {
+    keyPanelOpen = keyPanel.hidden;
+    keyPanel.hidden = !keyPanelOpen;
+    (e.currentTarget as HTMLElement).setAttribute("aria-expanded", String(keyPanelOpen));
+  });
+  /** neue Verschiebung merken und die Seite neu zeichnen (Scrollstand bleibt) */
+  const setTranspose = (t: number) => {
+    t = Math.max(-TRANSPOSE_MAX, Math.min(TRANSPOSE_MAX, t));
+    const p = (ctx.data.songs[original.id] ??= {});
+    if (t) p.transpose = t;
+    else delete p.transpose;
+    if (!Object.keys(p).length) delete ctx.data.songs[original.id];
+    ctx.save();
+    const y = window.scrollY;
+    ctx.go(location.hash);
+    window.scrollTo(0, y);
+  };
+  main.querySelector('[data-act="key-down"]')!.addEventListener("click", () => setTranspose(transpose - 1));
+  main.querySelector('[data-act="key-up"]')!.addEventListener("click", () => setTranspose(transpose + 1));
+  main.querySelector('[data-act="oct-down"]')!.addEventListener("click", () => setTranspose(transpose - 12));
+  main.querySelector('[data-act="oct-up"]')!.addEventListener("click", () => setTranspose(transpose + 12));
+  main.querySelector('[data-act="key-reset"]')!.addEventListener("click", () => setTranspose(0));
+
   main.querySelector('[data-act="smaller"]')!.addEventListener("click", () => setZoom(-1));
   main.querySelector('[data-act="bigger"]')!.addEventListener("click", () => setZoom(1));
   showZoom();

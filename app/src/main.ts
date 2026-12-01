@@ -5,6 +5,7 @@ import type { Ctx, View } from "./ui/common";
 import { topbar } from "./ui/common";
 import { libraryView } from "./ui/home";
 import { chartView } from "./ui/pages";
+import { learnView } from "./ui/learn";
 import { settingsView } from "./ui/settings";
 import { toneView } from "./ui/tone";
 import { songAddView } from "./ui/own-songs";
@@ -19,6 +20,7 @@ const root = document.getElementById("app")!;
 const ROUTES: Record<string, View> = {
   "": libraryView, // Liederbuch
   griffe: chartView,
+  lernen: learnView, // Töne lernen
   einstellungen: settingsView,
   lied: songView, // #/lied/<Kennung>
   ton: toneView, // #/ton/<Ton>, aus der Grifftabelle mit ?von=griffe

@@ -4,13 +4,14 @@
 // (MusicXML über ./musicxml.ts als ABC). Ein Stück, das sich
 // später nicht mehr lesen lässt, bleibt gespeichert und erscheint in der Liste mit Hinweis.
 
-import { uniqueId, type AppData, type Genre, type Mood, type OctaveShift, type OwnFormat, type OwnSong } from "../store/data";
+import { uniqueId, type AppData, type Genre, type Mood, type OwnFormat, type OwnSong } from "../store/data";
 import { fileHeadFields, parseAbc, type AbcProblem, type AbcResult, type AbcTune } from "./abc";
 import { MusicXmlError, musicXmlToAbc } from "./musicxml";
 import { isZip, mxlText, ZipError } from "./unzip";
 import { SONGS } from "./library";
 import type { Song } from "./model";
-import { shiftOctave } from "./range";
+import { transposeSong } from "./transpose";
+import { beatUnit } from "./tempo";
 
 /** Ab dieser Größe (Zeichen ≈ Bytes) weist das Einlesen auf den Speicherplatz hin. */
 export const LARGE_INPUT = 200_000;
@@ -165,7 +166,7 @@ export interface OwnEntry {
 const cache = new Map<string, OwnEntry>();
 
 function cacheKey(o: OwnSong): string {
-  return `${o.id}\u0000${o.format}\u0000${o.shift}\u0000${o.number}\u0000${o.index}\u0000${o.title}\u0000${o.composer}\u0000${o.source}`;
+  return `${o.id}\u0000${o.format}\u0000${o.shift}\u0000${o.bpm}\u0000${o.number}\u0000${o.index}\u0000${o.title}\u0000${o.composer}\u0000${o.source}`;
 }
 
 /** Liest ein gespeichertes Lied (ohne Zwischenspeicher). */
@@ -188,7 +189,8 @@ export function readOwn(o: OwnSong): OwnEntry {
     return { stored: o, song: null, tune: null, error: err ? err.message : "Das Stück ist im gespeicherten Text nicht mehr zu finden." };
   }
   withXmlOmitted(tune, xmlOmitted);
-  const song = o.shift ? shiftOctave(tune.song, o.shift) : tune.song;
+  const song = o.shift ? transposeSong(tune.song, o.shift) : structuredClone(tune.song);
+  if (o.bpm) song.tempo = { beat: beatUnit(song.time), bpm: o.bpm };
   song.id = o.id;
   if (o.title.trim()) song.title = o.title.trim();
   if (o.composer) song.composer = o.composer;
@@ -228,13 +230,17 @@ function takenIds(data: AppData): Set<string> {
 
 /** Merkmale, die sie beim Hinzufügen wählt */
 export interface OwnMeta {
+  /** geänderter Titel (leer: der aus der Datei) */
+  title?: string;
+  /** Grundtempo (Schläge pro Minute); fehlt: aus der Datei bzw. nach Taktart */
+  bpm?: number;
   composer?: string;
   genres?: Genre[];
   moods?: Mood[];
 }
 
 /** Übernimmt gewählte Stücke (mit Oktavverschiebung und Merkmalen je Stück). Gibt die neuen Einträge zurück. */
-export function addOwnSongs(data: AppData, picks: { item: ImportTune; shift: OctaveShift; meta?: OwnMeta }[], now = Date.now()): OwnSong[] {
+export function addOwnSongs(data: AppData, picks: { item: ImportTune; shift: number; meta?: OwnMeta }[], now = Date.now()): OwnSong[] {
   const taken = takenIds(data);
   const added: OwnSong[] = [];
   for (const { item, shift, meta } of picks) {
@@ -242,7 +248,7 @@ export function addOwnSongs(data: AppData, picks: { item: ImportTune; shift: Oct
     taken.add(id);
     const o: OwnSong = {
       id,
-      title: item.tune.title,
+      title: (meta?.title ?? "").trim() || item.tune.title,
       format: item.format,
       source: item.source,
       number: item.tune.number,
@@ -253,6 +259,7 @@ export function addOwnSongs(data: AppData, picks: { item: ImportTune; shift: Oct
       genres: meta?.genres ?? [],
       moods: meta?.moods ?? [],
     };
+    if (meta?.bpm) o.bpm = meta.bpm;
     data.ownSongs.push(o);
     added.push(o);
   }
@@ -272,4 +279,18 @@ export function removeOwnSong(data: AppData, id: string): boolean {
 /** Ungefährer Platzbedarf der eigenen Lieder im Speicher (Zeichen) */
 export function ownSize(data: AppData): number {
   return data.ownSongs.reduce((n, o) => n + o.source.length + 160, 0);
+}
+
+/** Titel schon im Liederbuch (Heft oder eigene Lieder)? Vergleich ohne Groß/Klein, Akzente und Satzzeichen. */
+export function titleTaken(data: AppData, title: string, exceptId?: string): boolean {
+  const key = (t: string) =>
+    t
+      .toLowerCase()
+      .replace(/ß/g, "ss")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "");
+  const k = key(title);
+  if (!k) return false;
+  return SONGS.some((s) => key(s.title) === k) || ownEntries(data).some((e) => e.stored.id !== exceptId && key(e.song?.title ?? e.stored.title) === k);
 }

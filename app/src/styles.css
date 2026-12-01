@@ -1998,3 +1998,295 @@ ul.tiles {
 .songrow .knownbtn {
   margin-right: -6px;
 }
+
+/* Tonart (Liedseite): Knopf links über den Noten, Feld darunter */
+.scoretools {
+  justify-content: space-between;
+}
+.keybtn {
+  min-height: 40px;
+  padding: 0 12px;
+  margin-left: 8px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+.keybtn .kl {
+  color: var(--soft);
+  font-style: italic;
+  margin-right: 2px;
+}
+.keybtn.moved {
+  border-color: var(--mark);
+  color: var(--mark);
+}
+.keypanel {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--btn);
+}
+.keypanel[hidden] {
+  display: none;
+}
+.krow,
+.steprow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.krow {
+  justify-content: center;
+}
+.krow output,
+.steprow output {
+  min-width: 120px;
+  display: grid;
+  justify-items: center;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.krow output b,
+.steprow output b {
+  font-weight: 500;
+  font-size: 1.05rem;
+}
+.krow output small,
+.steprow output small {
+  color: var(--soft);
+  font-size: 0.85rem;
+}
+.krow2 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+.krow2 .pilltog {
+  height: 38px;
+  padding: 0 12px;
+}
+.pilltog:disabled {
+  opacity: 0.35;
+}
+.khint {
+  font-size: 0.88rem;
+  color: var(--soft);
+  font-style: italic;
+  text-align: center;
+  margin: 0;
+}
+.khint .warn,
+.note.warn {
+  color: var(--err);
+}
+.note[hidden] {
+  display: none;
+}
+
+/* Lied hinzufügen: Einstellungen und Vorschau je Stück */
+.steprow .slab {
+  flex: 1;
+  font-size: 0.92rem;
+  color: var(--soft);
+  font-style: italic;
+}
+.pick .detail {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.pick .detail .khint {
+  text-align: right;
+}
+.pv {
+  border: 1px solid var(--track);
+  border-radius: 10px;
+  padding: 8px 6px;
+  background: var(--paper);
+  max-height: 340px;
+  overflow-y: auto;
+}
+.pv:empty {
+  display: none;
+}
+.pilltog.probe {
+  justify-self: start;
+}
+.pilltog.on {
+  background: var(--primary);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+.pt .fits {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: var(--ok);
+  font-style: italic;
+}
+.ownedit h3 {
+  margin: 4px 0 0;
+}
+.ownedit textarea {
+  width: 100%;
+  min-height: 160px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--btn);
+  color: var(--ink);
+  font: 0.88rem/1.4 ui-monospace, Menlo, Consolas, monospace;
+  font-style: normal;
+}
+.pk input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+.pk:not(.one) + .pd .detail {
+  margin-left: -40px;
+}
+.steprow output.inl {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+/* Töne lernen (#/lernen) */
+.learn {
+  gap: 12px;
+}
+.learn .quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.notechips .chip {
+  min-width: 52px;
+  min-height: 42px;
+  font-size: 1.1rem;
+}
+.learn .lhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: -8px;
+}
+.lprog {
+  color: var(--soft);
+  font-style: italic;
+  font-variant-numeric: tabular-nums;
+}
+.lask {
+  text-align: center;
+  font-size: 1.15rem;
+  margin: 0;
+}
+.lq {
+  display: grid;
+  place-items: center;
+  min-height: 150px;
+}
+.lq.staffq .staff {
+  width: min(260px, 70vw);
+  height: auto;
+}
+.lq.flq .flute {
+  height: 190px;
+  width: auto;
+}
+.lq.nameq {
+  font-size: 3.4rem;
+  font-weight: 500;
+}
+.lchoices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.lchoices.grip {
+  grid-template-columns: repeat(4, 1fr);
+}
+.lch {
+  min-height: 64px;
+  border: 1.2px solid var(--line);
+  border-radius: 14px;
+  background: var(--btn);
+  font-size: 1.6rem;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  color: var(--ink);
+}
+.lch.grip .flute {
+  height: 120px;
+  width: auto;
+}
+.lch.note .staff {
+  width: 100%;
+  height: auto;
+  max-height: 100px;
+}
+.lch.right {
+  border-color: var(--ok);
+  background: var(--ok-tint);
+  border-width: 2px;
+}
+.lch.wrong {
+  border-color: var(--err);
+  background: var(--err-tint);
+  border-width: 2px;
+}
+.lch.dim {
+  opacity: 0.45;
+}
+.lch:disabled {
+  cursor: default;
+}
+.lfb {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+.lfb .msg {
+  margin: 0;
+  text-align: center;
+}
+.lgrip .flute {
+  height: 120px;
+  width: auto;
+}
+.lfb .big {
+  width: 100%;
+}
+.ldone {
+  text-align: center;
+}
+.lscore {
+  font-size: 1.4rem;
+}
+.lscore b {
+  font-size: 2.6rem;
+  font-weight: 500;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .lq {
+    min-height: 100px;
+  }
+  .lq.flq .flute {
+    height: 130px;
+  }
+  .lchoices {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .lch.grip .flute {
+    height: 90px;
+  }
+}

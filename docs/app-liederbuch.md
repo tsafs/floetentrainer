@@ -65,6 +65,35 @@ mit Mikrofon. Ziel: Lieder digital sammeln, ansehen, vorspielen lassen und dazu 
 - **Querformat**: Lesemodus über das ganze Bild, keine Seitenleiste; ein kleiner schwebender
   Start/Stopp-Knopf, der beim Spielen ausblendet und beim Antippen zurückkommt.
 
+## Tonart (alle Lieder)
+- Knopf „Tonart G-Dur“ über den Noten öffnet ein Feld: − / + verschiebt um einen Halbton, „Oktave tiefer/höher“,
+  „Original“. Darunter Tonumfang, „Original: … · +n Halbtöne“ und ein Hinweis, wenn Töne außerhalb der Flöte
+  (c¹–d³) oder über g² liegen. Gemerkt je Lied (`songs[id].transpose`, −24…24).
+- Die neue Tonart ist die mit den wenigsten Vorzeichen; Noten rücken um dieselbe Zahl Stammtöne wie der Grundton
+  (Logik `app/src/songs/transpose.ts`, Tests `transpose.test.ts`).
+
+## Lied hinzufügen und bearbeiten
+- Je gewähltem Stück: Titel (änderbar; Hinweis, wenn der Titel schon im Liederbuch steht – nur der Titel wird
+  verglichen), Tonart (− / +; vorgeschlagen so, dass alles in c¹–d³ und möglichst bis e² liegt; passt ein
+  Stück und geht höchstens bis g², bleibt es), Grundtempo (− / + in 4er-Schritten), Vorschau des Notenbilds
+  und „Probe hören“. Bei mehreren Fassungen steht „passt ohne Verschieben“ an den passenden.
+- Gespeichert: `ownSongs[].shift` (Halbtöne, ersetzt die Oktav-Verschiebung), `ownSongs[].bpm` (nur, wenn
+  vom Grundtempo der Datei abweichend). Das so verschobene Lied ist das „Original“ der Liedseite.
+- „Lied bearbeiten“ auf der Liedseite eigener Lieder: Titel, Komponist, Rubriken, Stimmungen, Grundtempo und
+  Notentext (ABC; MusicXML wird dafür umgewandelt und danach als ABC gespeichert) mit Vorschau beim Tippen;
+  Fehler im Text sperren „Übernehmen“. Kein Liedtext-Nachtragen, keine zusammengeführten Fassungen.
+
+## Töne lernen (Menüpunkt)
+- `#/lernen`, im Menü nach „Lied hinzufügen“. Nur Noten lernen: kein Mikrofon, kein Vorspielen, keine Stufen.
+- Zuerst die Töne wählen, die sie schon kann („Ich kann noch keinen“, „Alle ohne Vorzeichen“, einzeln
+  antippen). Geübt werden die übrigen (kann sie alle: alle).
+- Karten: Note → Name, Note → Griff, Griff → Name, Name → Note; je vier Möglichkeiten aus benachbarten Tönen
+  bzw. ähnlichen Griffen. Richtig: grün, weiter nach kurzer Pause. Falsch: rot, die richtige grün, dazu das
+  Griffbild, „Weiter“.
+- 20 Karten je Durchgang, dann Auswertung (richtig, neu gelernt, noch üben). Fünfmal hintereinander richtig →
+  der Ton kommt zu „kann ich“. Daten `learn: { known, streak }` (optional, ohne Versionssprung).
+  Logik `app/src/music/learn.ts`, Seite `app/src/ui/learn.ts`.
+
 ## Datenformat Version 3
 Umwandlung aus Version 2: Lernstand, Flöten und Mitspiel-Einstellungen entfallen; Tempo je Lied und eigene
 Lieder bleiben. Eine ältere App lehnt Version 3 ab und überschreibt nichts.
@@ -72,9 +101,10 @@ Lieder bleiben. Eine ältere App lehnt Version 3 ab und überschreibt nichts.
 ```
 { version: 3, app: "floetentrainer",
   settings: { theme, sound: "melody" | "click" | "silent", zoom },
-  songs: { <kennung>: { tempo?, fav?, known? } },
+  songs: { <kennung>: { tempo?, fav?, known?, transpose? } },
   recent: [<kennung>, …]   // höchstens 10, neueste zuerst
-  ownSongs: [{ id, title, format: "abc" | "musicxml", source, number, index, shift, added,
+  learn?: { known: [<ton>, …], streak: { <ton>: n } },
+  ownSongs: [{ id, title, format: "abc" | "musicxml", source, number, index, shift, bpm?, added,
                composer?, genres: [...], moods: [...] }] }
 ```
 In Version 2 hieß `source` noch `abc` (ABC-Text). Tests: `app/tests/unit/data.test.ts`.

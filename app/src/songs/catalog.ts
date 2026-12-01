@@ -130,13 +130,18 @@ function derive(song: Song) {
   return d;
 }
 
+/** Ton um die auf der Liedseite gewählte Verschiebung versetzt (für den angezeigten Umfang reicht die Höhe) */
+function moved(p: SongPitch, t = 0): SongPitch {
+  return t ? { ...p, midi: p.midi + t } : p;
+}
+
 /** Alle Lieder des Liederbuchs: erst die Heft-Lieder, dann die eigenen */
 export function catalog(data: AppData): CatalogEntry[] {
   const out: CatalogEntry[] = [];
   for (const s of SONGS) {
     const m = HEFT_META[s.id] ?? { composer: "", genres: ["sonstiges"], moods: [] };
     const d = derive(s);
-    out.push({ id: s.id, title: s.title, song: s, own: false, composer: m.composer, genres: m.genres, moods: m.moods, tempo: d.tempo, low: s.range.low, high: s.range.high, fav: !!data.songs[s.id]?.fav, known: !!data.songs[s.id]?.known });
+    out.push({ id: s.id, title: s.title, song: s, own: false, composer: m.composer, genres: m.genres, moods: m.moods, tempo: d.tempo, low: moved(s.range.low, data.songs[s.id]?.transpose), high: moved(s.range.high, data.songs[s.id]?.transpose), fav: !!data.songs[s.id]?.fav, known: !!data.songs[s.id]?.known });
   }
   for (const e of ownEntries(data)) {
     const o = e.stored;
@@ -151,8 +156,8 @@ export function catalog(data: AppData): CatalogEntry[] {
       genres: o.genres.length ? o.genres : ["sonstiges"],
       moods: o.moods,
       tempo: d?.tempo ?? null,
-      low: s?.range.low ?? null,
-      high: s?.range.high ?? null,
+      low: s ? moved(s.range.low, data.songs[o.id]?.transpose) : null,
+      high: s ? moved(s.range.high, data.songs[o.id]?.transpose) : null,
       fav: !!data.songs[o.id]?.fav,
       known: !!data.songs[o.id]?.known,
     });
