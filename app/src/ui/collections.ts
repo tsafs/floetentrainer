@@ -46,7 +46,7 @@ export const exercisesView: View = (root, ctx) => {
 <main class="screen page library collection" data-testid="exercises">
   ${topbar("Übungen")}
   <p class="help">Längere Übungen nach gängiger Praxis: lange Töne, Bindungen, Sprünge, Zunge, Rhythmus von langsam bis schnell, Gabelgriffe, hohe Töne, Dreiklänge und melodische Übungen. Öffnen wie ein Lied – mit Vorspielen, Tempo, Wiederholen und Griff.</p>
-  <div class="panel filters">
+  <div class="fpanel filters">
     <p class="flab">Bereich</p>
     <div class="chips" role="group" aria-label="Bereich">${EXERCISE_CATEGORIES.map((c) => chip("categories", c, c, exFilter.categories.includes(c))).join("")}</div>
     <p class="flab">Schwierigkeit</p>
@@ -112,7 +112,7 @@ export const scalesView: View = (root, ctx) => {
 <main class="screen page library collection" data-testid="scales">
   ${topbar("Tonleitern")}
   <p class="help">Dur- und Molltonleitern, die auf der Sopranflöte liegen, dazu Dreiklänge und Terzen – im Quintenzirkel geordnet. Jede erst langsam in Vierteln, dann schneller in Achteln.</p>
-  <div class="panel filters">
+  <div class="fpanel filters">
     <div class="chips" role="group" aria-label="Tongeschlecht">${chip("modes", "dur", "Dur", scFilter.modes.includes("dur"))}${chip("modes", "moll", "Moll", scFilter.modes.includes("moll"))}</div>
     <div class="chips" role="group" aria-label="Art">${SC_KIND_CHIPS.map(([v, l]) => chip("kinds", v, l, scFilter.kinds.includes(v))).join("")}</div>
   </div>

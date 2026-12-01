@@ -1954,7 +1954,7 @@ ul.tiles {
 .library h2 {
   margin-bottom: 2px;
 }
-.library .panel {
+.library .fpanel {
   padding: 2px 0 12px;
   border-bottom: 1px solid var(--track);
   margin-bottom: 4px;
@@ -2619,7 +2619,7 @@ ul.tiles {
   line-height: 1.35;
   margin: -2px 0 0;
 }
-.collection .panel {
+.collection .fpanel {
   border-bottom: 1px solid var(--track);
   padding-bottom: 10px;
 }

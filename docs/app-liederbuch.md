@@ -106,6 +106,23 @@ mit Mikrofon. Ziel: Lieder digital sammeln, ansehen, vorspielen lassen und dazu 
   gelernt). Fünfmal hintereinander richtig → der Ton kommt zu „kann ich“. Daten `learn: { known, streak }`
   (optional, ohne Versionssprung). Logik `app/src/music/learn.ts`, Seite `app/src/ui/learn.ts`.
 
+## Übungen und Tonleitern (Menüpunkte)
+- Menü: Liederbuch, Lied hinzufügen, **Übungen**, **Tonleitern**, Töne lernen, Grifftabelle, Einstellungen.
+  Einträge öffnen sich wie Lieder (`#/lied/ub-…` bzw. `#/lied/tl-…`, mit Vorspielen, Tempo, Tonart,
+  Wiederholen, Griff, „kann ich“), oben steht die Anleitung; kein Favorit, nicht unter „zuletzt gespielt“,
+  Zurück führt zur Liste.
+- **Übungen** (`app/src/songs/exercises.ts`, Inhalt `exercise-data.ts`): 29 Übungen, 16–24 Takte, nach
+  gängiger Praxis recherchiert (Linde, Heyens, Staeps, Dolmetsch Recorder Method, ARS Thumb Technique) in
+  neun Bereichen – lange Töne & Atem, Bindungen über den Bruch (z. B. d²–e²), Sprünge hoch und tief (bis
+  c³/d³), Zunge (du, dü-gü), Rhythmus von langsam bis schnell (Halbe → Sechzehntel), Gabelgriffe & Halbtöne,
+  hohe Töne (Daumen), Dreiklänge & Terzen, melodische Übungen (Kadenzen, Quintfall, Modulation zur Dominante
+  und Paralleltonart) – je Einsteiger, Fortgeschritten, Anspruchsvoll. Filter nach Bereich und Schwierigkeit.
+  Jede Übung wird geprüft (Taktlängen, Umfang c¹–d³, Länge; `tests/unit/exercises.test.ts`).
+- **Tonleitern** (`app/src/songs/scales.ts`, erzeugt): Dur und Moll bis fünf Vorzeichen im Quintenzirkel,
+  je Tonleiter (erst Viertel, dann Achtel; C-, D-Dur und c-, d-Moll über zwei Oktaven), bei Moll natürlich,
+  harmonisch und melodisch, dazu Dreiklänge (I–IV–V–I, Dominante in Moll mit Leitton) und gebrochene Terzen.
+  Filter Dur/Moll und Art. Tests `tests/unit/scales.test.ts`.
+
 ## Datenformat Version 3
 Umwandlung aus Version 2: Lernstand, Flöten und Mitspiel-Einstellungen entfallen; Tempo je Lied und eigene
 Lieder bleiben. Eine ältere App lehnt Version 3 ab und überschreibt nichts.
