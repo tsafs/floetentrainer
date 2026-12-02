@@ -175,8 +175,10 @@ den Abschnitten oben vor.
 
 - **Mitlaufender Balken:** Zusätzlich zur farbigen Note läuft ein schmaler, halbdurchsichtiger
   senkrechter Balken gleichmäßig im Tempo über das Notensystem (beim Einzählen an der ersten Note, im
-  Warte-Modus an der Note, auf die gewartet wird). Klick und Markierung sind auf das gerechnet, was sie
-  hört (Ausgabe-Verzögerung eingerechnet).
+  Warte-Modus an der Note, auf die gewartet wird). Beim Einsatz einer Note berührt er gerade die linke
+  Kante ihres Kopfs – genau dann wird sie markiert und man soll spielen (nicht erst, wenn er in der Mitte
+  des Kopfs steht). Klick und Markierung sind auf das gerechnet, was sie hört (Ausgabe-Verzögerung
+  eingerechnet).
 - **Abgesetzte Noten:** Normale Noten klingen abgesetzt wie mit der Zunge gespielt (kurze Lücke vor dem
   nächsten Ton, etwa 12 % der Dauer, 35–90 ms); nur Bindebögen klingen gebunden. Tonenden ohne Knacksen.
 - **Lautstärke:** Das Vorspielen ist lauter; ein Begrenzer am Ausgang verhindert Übersteuern.

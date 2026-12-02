@@ -97,9 +97,10 @@ const playheadAt = (page: Page) =>
     const el = document.querySelector<HTMLElement>(".playhead");
     if (!el?.classList.contains("on")) return null;
     const r = el.getBoundingClientRect();
-    return { x: r.left + r.width / 2, top: r.top, bottom: r.bottom, sys: Number(el.dataset.sys), width: r.width };
+    // x: rechte Kante (sie berührt beim Einsatz den Notenkopf)
+    return { x: r.right, top: r.top, bottom: r.bottom, sys: Number(el.dataset.sys), width: r.width };
   });
-/** Mitte des Notenkopfs einer Note und Lage ihrer Zeile (Notensystem und erste Liedsilbe) */
+/** linke Kante des Notenkopfs einer Note und Lage ihrer Zeile (Notensystem und erste Liedsilbe) */
 const headAt = (page: Page, id: number) =>
   page.evaluate((i) => {
     const h = document.querySelector(`.score g[data-id="${i}"] path.h`)!;
@@ -108,7 +109,7 @@ const headAt = (page: Page, id: number) =>
     const lines = [...svg.querySelectorAll(".sl")].map((l) => l.getBoundingClientRect());
     const syl = svg.querySelector(".syl")?.getBoundingClientRect() ?? null;
     return {
-      x: r.left + r.width / 2,
+      x: r.left,
       sys: [...document.querySelectorAll(".score svg.sys")].indexOf(svg),
       staffTop: Math.min(...lines.map((l) => l.top)),
       staffBottom: Math.max(...lines.map((l) => l.bottom)),
@@ -153,14 +154,14 @@ test("Mitlaufender Balken: steht beim Einzählen an der ersten Note, läuft glei
     await runTo(page, startOf(k));
     ph = (await playheadAt(page))!;
     expect(ph.sys).toBe(a.sys);
-    expect(Math.abs(ph.x - a.x)).toBeLessThan(4);
+    expect(Math.abs(ph.x - a.x)).toBeLessThan(1.5);
     if (b.sys !== a.sys) {
       // Zeilenwechsel: mit dem nächsten Ton in der nächsten Zeile
       await runTo(page, startOf(k + 1) + 0.02);
       const n = (await playheadAt(page))!;
       expect(n.sys).toBe(b.sys);
       expect(n.top).toBeGreaterThan(ph.bottom);
-      expect(Math.abs(n.x - b.x)).toBeLessThan(4);
+      expect(Math.abs(n.x - b.x)).toBeLessThan(1.5);
       sawNext = true;
       break;
     }
