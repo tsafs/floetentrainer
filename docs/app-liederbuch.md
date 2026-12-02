@@ -96,15 +96,18 @@ mit Mikrofon. Ziel: Lieder digital sammeln, ansehen, vorspielen lassen und dazu 
   sitzen sie (fünfmal hintereinander richtig), kommt die nächste. Bekannte Töne kommen seltener zur
   Wiederholung dazu; falsche Antwortmöglichkeiten zuerst aus bekannten und gerade gelernten Tönen. Die
   Auswahlseite und die Auswertung nennen, was als Nächstes kommt.
-- **Oberfläche wie die frühere Übung** (Git-Stand 44330f2: `src/ui/practice.ts`, Sitzungsende in
-  `src/ui/pages.ts`, CSS-Regeln `.prac`, `.barrow`, `.stage`, `.btns`, `.panel`, `.summary` … von dort):
-  × mit Fortschrittsbalken und Zähler, neue Töne werden erst vorgestellt („Neuer Ton“, Griffbild, Lage, Tipp,
-  „Verstanden“), dann Karten Note → Name, Note → Griff, Griff → Note mit „Weiß nicht“; richtig: Häkchen,
-  weiter nach 1,8 s oder Tippen; falsch: „Nicht ganz“ mit Lösung, „Weiter“. Falsche Antworten nach der
-  früheren Verwechselbarkeit (Nachbarnoten, gleiche Stelle, ähnlicher Griff).
-- 20 Karten je Durchgang, dann Auswertung wie früher („Wunderbar“/„Geschafft“, richtig, schwierig waren, neu
-  gelernt). Fünfmal hintereinander richtig → der Ton kommt zu „kann ich“. Daten `learn: { known, streak }`
-  (optional, ohne Versionssprung). Logik `app/src/music/learn.ts`, Seite `app/src/ui/learn.ts`.
+- **Notenband** (02.12.2026, wie das frühere Notenband, Git-Stand 44330f2 `src/ui/band.ts`, CSS `.bandview` …):
+  eine durchlaufende Notenzeile mit fester Lesemarke bei etwa einem Drittel, Schlüssel fest links; rechts die
+  nächsten Noten, links die gespielten (grün = gleich richtig, rot = mit Fehler). Unten feste Antwortknöpfe
+  (die Töne des Bands nach Tonhöhe, 4–7 Knöpfe; „Namen tippen“ oder „Griffe tippen“ auf der Auswahlseite).
+  Richtig: das Band gleitet sofort weiter (220 ms, Auslösen schon beim Antippen) – schnelles Tippen geht.
+  Falsch: Note rot, Knopf blinkt rot, „Nicht ganz – das war …“, das Band wartet auf den richtigen.
+- Ein Band hat 32 Noten (Viertel im 4/4-Takt), melodisch aus den neuen Tönen der aktuellen Gruppe und bis
+  zu sieben Tönen insgesamt (bekannte zur Wiederholung, zuerst unsichere und benachbarte). Neue Töne werden
+  vorher wie früher vorgestellt („Neuer Ton“). Am Ende Auswertung wie früher („Wunderbar“/„Geschafft“, gleich
+  richtig, schwierig waren, neu gelernt). Fünfmal hintereinander gleich richtig → der Ton kommt zu „kann ich“.
+  Daten `learn: { known, streak, mode? }` (optional, ohne Versionssprung). Logik `app/src/music/learn.ts`,
+  Seite `app/src/ui/learn.ts`.
 
 ## Übungen und Tonleitern (Menüpunkte)
 - Menü: Liederbuch, Lied hinzufügen, **Übungen**, **Tonleitern**, Töne lernen, Grifftabelle, Einstellungen.

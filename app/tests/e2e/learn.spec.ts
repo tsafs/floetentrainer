@@ -1,67 +1,94 @@
-// Töne lernen: bekannte Töne wählen, neue Töne vorgestellt, Karten wie in der früheren Übung, Auswertung.
+// Töne lernen: bekannte Töne wählen, neue Töne vorgestellt, dann ein durchlaufendes Notenband zum schnellen
+// Tippen, Auswertung.
 import { expect, test, type Page } from "@playwright/test";
 import { emptyData, menuTo, seed, stored } from "./util";
 
-const card = (page: Page, kind: string, id: string, choices: string[] = []) =>
-  page.evaluate(([k, i, c]) => (window as unknown as { __learnCard(k: string, i: string, c: string[]): void }).__learnCard(k as string, i as string, c as unknown as string[]), [kind, id, choices] as const);
+const band = (page: Page, ids: string[], buttons: string[]) =>
+  page.evaluate(([i, b]) => (window as unknown as { __learnBand(i: string[], b: string[]): void }).__learnBand(i as string[], b as string[]), [ids, buttons] as const);
+const curNote = (page: Page) => page.locator("main.learnband").getAttribute("data-note");
 
-test("aus dem Menü: erst Töne wählen; neue Töne kommen in der alten Reihenfolge, nicht alle auf einmal", async ({ page }) => {
+test("aus dem Menü: Töne wählen, neue Töne in der alten Reihenfolge vorstellen, dann das Band", async ({ page }) => {
   await seed(page, emptyData());
   await page.goto("./");
   await menuTo(page, "Töne lernen");
-  await expect(page.getByRole("heading", { name: "Töne auswählen" })).toBeVisible();
   await page.getByRole("button", { name: "Ich kann noch keinen" }).click();
   await expect(page.getByTestId("pool-info")).toContainText("Als Nächstes: h1, a1 und g1, danach c2 und d2");
   await page.getByRole("button", { name: "Alle ohne Vorzeichen" }).click();
   await page.getByTestId("half-notes").getByRole("button", { name: "fis¹" }).click();
-  // Stammtöne und fis¹ bekannt: als Nächstes cis², danach b¹ und es¹
   await expect(page.getByTestId("pool-info")).toContainText("Als Nächstes: cis2, danach b1 und es1");
-  expect((await stored(page)).learn.known).toContain("fis1");
   await page.getByRole("button", { name: "Üben" }).click();
-  // erster Schritt: Vorstellung des neuen Tons cis² (wie früher „Neuer Ton“)
-  const main = page.locator("main.prac");
-  await expect(main).toHaveAttribute("data-step", "intro");
-  await expect(main).toHaveAttribute("data-note", "cis2");
-  await expect(page.getByTestId("panel")).toContainText("Neu");
+  // neuer Ton cis² wird vorgestellt
+  await expect(page.locator("main.prac")).toHaveAttribute("data-note", "cis2");
   await page.getByRole("button", { name: "Verstanden" }).click();
-  // danach nur cis² und Wiederholung bekannter Töne – keine anderen Halbtöne
-  const allowed = new Set(["cis2", "fis1", "c1", "d1", "e1", "f1", "g1", "a1", "h1", "c2", "d2", "e2", "f2", "g2", "a2", "h2", "c3"]);
+  // Notenband mit cis² und bekannten Tönen; schnell hintereinander richtig tippen
+  const main = page.locator("main.learnband");
+  await expect(main).toBeVisible();
+  const buttons = page.getByTestId("band-buttons").locator("button");
+  expect(await buttons.count()).toBeLessThanOrEqual(7);
+  await expect(page.getByTestId("band-buttons").locator('[data-choice="cis2"]')).toBeVisible();
   for (let i = 0; i < 10; i++) {
-    const m = page.locator("main.prac");
-    await expect(m).toHaveAttribute("data-step", "card");
-    const id = (await m.getAttribute("data-note"))!;
-    expect(allowed.has(id)).toBe(true);
-    await m.locator(`[data-choice="${id}"]`).click();
-    await expect(page.getByTestId("panel")).toContainText("Richtig");
-    await m.click(); // Tippen geht schneller weiter
+    const id = (await curNote(page))!;
+    await page.getByTestId("band-buttons").locator(`[data-choice="${id}"]`).dispatchEvent("pointerdown");
   }
+  await expect(page.getByTestId("count")).toHaveText("10 von 32");
+  await expect(page.locator(".bandtrack .score .hit")).toHaveCount(10);
 });
 
-test("Karte falsch: „Nicht ganz“ mit der richtigen Lösung, „Weiter“; „Weiß nicht“; × zeigt die Auswertung; gelernt nach 5 richtigen", async ({ page }) => {
-  await seed(page, { ...emptyData(), learn: { known: [], streak: { c1: 4, d1: 0, e1: 0 } } });
+test("Band: falsch tippen färbt rot und wartet; richtig geht sofort weiter; am Ende die Auswertung", async ({ page }) => {
+  await seed(page, { ...emptyData(), learn: { known: [], streak: { g1: 4, a1: 0, h1: 0 } } });
   await page.goto("./#/lernen");
-  await card(page, "name", "d1", ["c1", "d1", "e1", "f1"]);
-  await expect(page.locator("main.prac")).toHaveAttribute("data-kind", "name");
-  await page.locator('[data-choice="e1"]').click();
-  await expect(page.getByTestId("panel")).toContainText("Nicht ganz");
-  await expect(page.locator('[data-choice="d1"]')).toHaveClass(/right/);
-  await page.getByRole("button", { name: "Weiter" }).click();
-  await card(page, "griff", "e1", ["d1", "e1", "f1", "fis1"]);
-  await page.getByRole("button", { name: "Weiß nicht" }).click();
-  await expect(page.getByTestId("panel")).toContainText("Auflösung");
-  await page.getByRole("button", { name: "Weiter" }).click();
-  await card(page, "note", "c1", ["c1", "d1", "cis1", "e1"]);
-  await expect(page.locator(".flbig .flute")).toBeVisible();
-  await page.locator('[data-choice="c1"]').click();
-  await expect(page.getByTestId("panel")).toContainText("Richtig");
-  await page.getByRole("button", { name: "Üben beenden" }).click();
+  await band(page, ["g1", "a1", "h1", "a1"], ["g1", "a1", "h1", "c2"]);
+  const tap = (id: string) => page.getByTestId("band-buttons").locator(`[data-choice="${id}"]`).dispatchEvent("pointerdown");
+  await expect(page.getByTestId("count")).toHaveText("0 von 4");
+  await tap("g1");
+  await expect(page.getByTestId("count")).toHaveText("1 von 4");
+  await tap("h1"); // falsch: a¹ ist dran
+  await expect(page.getByTestId("band-q")).toContainText("Nicht ganz");
+  await expect(page.getByTestId("count")).toHaveText("1 von 4");
+  expect(await curNote(page)).toBe("a1");
+  await tap("a1");
+  await tap("h1");
+  await tap("a1");
   await expect(page.getByRole("heading", { name: "Geschafft" })).toBeVisible();
-  await expect(page.getByTestId("score")).toHaveText("1 von 3");
-  await expect(page.getByTestId("difficult")).toContainText("d");
-  await expect(page.getByTestId("learned")).toContainText("Neu gelernt: c");
+  await expect(page.getByTestId("score")).toHaveText("3 von 4");
+  await expect(page.getByTestId("difficult")).toContainText("a");
+  await expect(page.getByTestId("learned")).toContainText("Neu gelernt: g");
   const d = await stored(page);
-  expect(d.learn.known).toEqual(["c1"]);
-  expect(d.learn.streak.d1).toBe(0);
-  await page.getByRole("button", { name: "Töne auswählen" }).click();
-  await expect(page.getByTestId("plain-notes").getByRole("button", { name: "c¹" })).toHaveAttribute("aria-pressed", "true");
+  expect(d.learn.known).toEqual(["g1"]);
+});
+
+test("Antworten als Griffe: Knöpfe zeigen Griffbilder", async ({ page }) => {
+  await seed(page, { ...emptyData(), learn: { known: ["h1", "a1", "g1"], streak: { c2: 0, d2: 0 } } });
+  await page.goto("./#/lernen");
+  await page.getByRole("button", { name: "Üben beenden" }).click(); // zurück aus dem Band
+  await page.goto("./#/lernen");
+  await band(page, ["c2"], ["h1", "c2", "d2", "a1"]);
+  await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem("floetentrainer")!);
+    d.learn.mode = "griff";
+    localStorage.setItem("floetentrainer", JSON.stringify(d));
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Üben beenden" }).click();
+  await page.goto("./#/lernen");
+  await expect(page.getByTestId("band-buttons").locator(".flute").first()).toBeVisible();
+  await expect(page.getByTestId("band-q")).toContainText("Griff");
+});
+
+test("Band: die Rückmeldung am Knopf gilt nur für den zuletzt getippten Knopf", async ({ page }) => {
+  await seed(page, { ...emptyData(), learn: { known: [], streak: { g1: 0, a1: 0, h1: 0 } } });
+  await page.goto("./#/lernen");
+  await band(page, ["g1", "a1", "h1", "a1", "g1"], ["g1", "a1", "h1", "c2"]);
+  const btns = page.getByTestId("band-buttons");
+  const tap = (id: string) => btns.locator(`[data-choice="${id}"]`).dispatchEvent("pointerdown");
+  await tap("g1");
+  await tap("a1");
+  await tap("h1");
+  await expect(btns.locator(".tap-ok, .tap-err")).toHaveCount(1);
+  await expect(btns.locator('[data-choice="h1"]')).toHaveClass(/tap-ok/);
+  await tap("c2"); // falsch
+  await expect(btns.locator(".tap-ok, .tap-err")).toHaveCount(1);
+  await expect(btns.locator('[data-choice="c2"]')).toHaveClass(/tap-err/);
+  // nach dem Aufblinken ist auch diese Markierung weg
+  await expect(btns.locator(".tap-ok, .tap-err")).toHaveCount(0);
 });

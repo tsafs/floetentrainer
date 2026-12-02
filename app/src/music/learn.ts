@@ -1,31 +1,24 @@
-// Töne lernen (Menüpunkt „Töne lernen“, docs/app-liederbuch.md): Noten, Namen und Griffe der 25 Töne der
-// Grifftabelle verbinden – ohne Mikrofon. Sie tippt vorher an, welche Töne sie schon kann. Neue Töne kommen
-// nicht alle auf einmal, sondern in der Reihenfolge der früheren Lernstufen (Git-Stand 44330f2,
-// src/music/levels.ts): erst die Gruppe, in der noch unbekannte Töne stehen; ist sie gelernt, die nächste.
-// Bekannte Töne kommen zur Wiederholung seltener dazu. Ein neuer Ton wird beim ersten Mal vorgestellt. Ein
-// Ton gilt als gelernt, wenn er LEARNED_STREAK-mal hintereinander richtig war.
-// Kartenarten und Auswahl der falschen Antworten wie in der früheren Übung (Git-Stand 44330f2,
-// src/srs/choices.ts): Note → Name, Note → Griff, Griff → Note.
+// Töne lernen (Menüpunkt „Töne lernen“, docs/app-liederbuch.md): Noten lesen auf einer durchlaufenden
+// Notenzeile wie das frühere Notenband (Git-Stand 44330f2, src/ui/band.ts) – ohne Mikrofon: sie tippt zur Note
+// an der Lesemarke den Namen bzw. den Griff, dann gleitet das Band weiter. Sie tippt vorher an, welche Töne sie
+// schon kann. Neue Töne kommen nicht alle auf einmal, sondern in der Reihenfolge der früheren Lernstufen
+// (src/music/levels.ts): erst die Gruppe, in der noch unbekannte Töne stehen; ist sie gelernt, die nächste.
+// Bekannte Töne kommen zur Wiederholung seltener dazu. Ein neuer Ton wird beim ersten Mal vorgestellt. Ein Ton
+// gilt als gelernt, wenn er LEARNED_STREAK-mal hintereinander gleich richtig war.
 
-import { CHART, fingeringDistance, note, type Note } from "./notes";
+import { CHART, note } from "./notes";
 
-/** Arten der Karten (wie früher): Note → Name, Note → Griff, Griff → Note */
-export type CardKind = "name" | "griff" | "note";
-export const CARD_KINDS: CardKind[] = ["name", "griff", "note"];
-export const QUESTION: Record<CardKind, string> = {
-  name: "Wie heißt diese Note?",
-  griff: "Welcher Griff gehört dazu?",
-  note: "Welche Note hat diesen Griff?",
-};
+/** Antworten: Namen oder Griffbilder */
+export type AnswerMode = "name" | "griff";
 
 /** so oft hintereinander richtig, dann gilt ein Ton als gelernt */
 export const LEARNED_STREAK = 5;
-/** Karten je Durchgang */
-export const SESSION_CARDS = 20;
-/** Auswahlmöglichkeiten je Karte */
-export const CHOICES = 4;
-
-export type Step = { type: "intro"; id: string } | { type: "card"; kind: CardKind; id: string; choices: string[] };
+/** Noten je Band */
+export const BAND_NOTES = 32;
+/** höchstens so viele verschiedene Töne (= Antwortknöpfe) je Band */
+export const BAND_SET_MAX = 7;
+/** mindestens so viele Antwortknöpfe */
+export const BAND_SET_MIN = 4;
 
 /**
  * Reihenfolge, in der neue Töne dazukommen – die Lernstufen der früheren App (ohne die anderen
@@ -67,95 +60,96 @@ export function upcomingNew(known: string[]): string[] {
   return [];
 }
 
+/** neue Töne der Gruppe, die noch nicht vorgestellt wurden (in Reihenfolge der Gruppe) */
+export function unseenNew(known: string[], streak: Record<string, number>): string[] {
+  return currentNew(known).filter((id) => streak[id] === undefined);
+}
+
 /**
- * Töne, die geübt werden: die neuen der aktuellen Gruppe und zur Wiederholung die bekannten (seltener, siehe
- * pickNote). Kann sie alle, dann alle zur Wiederholung.
+ * Töne eines Bands (= Antwortknöpfe): die neuen der aktuellen Gruppe und bekannte zur Wiederholung, zuerst die
+ * unsichersten und die benachbarten, höchstens BAND_SET_MAX; fehlen Töne für BAND_SET_MIN Knöpfe, kommen die
+ * nächstgelegenen Töne der Grifftabelle als Auswahl dazu (sie stehen dann nicht im Band). Nach Tonhöhe.
  */
-export function practicePool(known: string[]): string[] {
-  const now = currentNew(known);
+export function bandSet(known: string[], streak: Record<string, number>, rng: () => number): { inBand: string[]; buttons: string[] } {
   const order = CHART.map((n) => n.id);
-  return order.filter((id) => now.includes(id) || known.includes(id));
-}
-
-/** Anteil der Wiederholung bekannter Töne gegenüber einem neuen Ton */
-const REVIEW_WEIGHT = 0.25;
-
-/**
- * Ton ziehen: neue Töne, die seltener richtig waren, öfter; bekannte Töne seltener (Wiederholung); nicht
- * zweimal hintereinander derselbe.
- */
-export function pickNote(pool: string[], streak: Record<string, number>, last: string | null, rng: () => number, known: string[] = []): string {
-  const cands = pool.length > 1 ? pool.filter((id) => id !== last) : pool;
-  const allKnown = cands.every((id) => known.includes(id));
-  const weights = cands.map((id) => (known.includes(id) && !allKnown ? REVIEW_WEIGHT : 1 / (1 + (streak[id] ?? 0))));
-  const sum = weights.reduce((a, b) => a + b, 0);
-  let r = rng() * sum;
-  for (let i = 0; i < cands.length; i++) {
-    r -= weights[i];
-    if (r <= 0) return cands[i];
+  const now = currentNew(known);
+  const k = known.filter((id) => !now.includes(id));
+  let inBand: string[];
+  if (!now.length) {
+    // alles bekannt: eine zufällige Auswahl zur Wiederholung
+    inBand = [...k].sort(() => rng() - 0.5).slice(0, BAND_SET_MAX);
+  } else {
+    const center = now.reduce((sum, id) => sum + note(id).midi, 0) / now.length;
+    const review = [...k].sort((a, b) => (streak[a] ?? 0) - (streak[b] ?? 0) + (Math.abs(note(a).midi - center) - Math.abs(note(b).midi - center)) / 6 + (rng() - 0.5));
+    inBand = [...now, ...review.slice(0, Math.max(0, BAND_SET_MAX - now.length))];
   }
-  return cands[cands.length - 1];
-}
-
-/** Wie leicht lässt sich c mit t verwechseln? Höher = verwechselbarer (wie früher in srs/choices.ts). */
-export function confusability(t: Note, c: Note, kind: CardKind): number {
-  const dp = Math.abs(t.pos - c.pos);
-  const dm = Math.abs(t.midi - c.midi);
-  const fd = fingeringDistance(t.fingering, c.fingering);
-  let s = 0;
-  if (dp === 1) s += 5; // Nachbarnote (Linie/Zwischenraum)
-  if (dp === 0) s += 5; // gleiche Stelle, anderes Vorzeichen
-  if (dm === 12 && t.name === c.name) s += 4; // andere Oktave
-  if (dp === 2) s += 2;
-  if (dm <= 2) s += 1;
-  const w = kind === "griff" ? 2 : 1;
-  if (fd <= 1) s += 3 * w;
-  else if (fd <= 2) s += 2 * w;
-  else if (fd <= 3) s += 1 * w;
-  return s;
+  const buttons = [...inBand];
+  const t = inBand.reduce((sum, id) => sum + note(id).midi, 0) / inBand.length;
+  for (const c of [...CHART].sort((a, b) => Math.abs(a.midi - t) - Math.abs(b.midi - t))) {
+    if (buttons.length >= BAND_SET_MIN) break;
+    if (!buttons.includes(c.id)) buttons.push(c.id);
+  }
+  const byPitch = (ids: string[]) => order.filter((id) => ids.includes(id));
+  return { inBand: byPitch(inBand), buttons: byPitch(buttons) };
 }
 
 /**
- * Antwortmöglichkeiten (mit der richtigen): die verwechselbarsten Töne, nie gleicher Griff oder gleiche
- * Höhe, bei Namen nie derselbe Name in anderer Oktave (die kleine Zahl übersieht man leicht). Gemischt.
+ * Notenfolge eines Bands: melodisch (meist Nachbartöne, oft Terzen, selten größere Sprünge), nie derselbe Ton
+ * zweimal direkt hintereinander, neue Töne öfter als bekannte; jeder Ton des Bands kommt vor.
  */
-export function choicesFor(id: string, kind: CardKind, rng: () => number, n = CHOICES, familiar: string[] = []): string[] {
-  const t = note(id);
-  const ranked = CHART.filter((c) => c.id !== id && !(kind === "name" && c.name === t.name))
-    .map((c) => ({ c, s: confusability(t, c, kind) + rng() * 1.5 }))
-    .sort((a, b) => b.s - a.s)
-    .map((x) => x.c);
-  // wie früher: zuerst Töne, die sie schon kennt bzw. gerade lernt; reichen sie nicht, auch spätere
-  const fam = new Set(familiar);
-  const chosen: Note[] = [t];
-  const take = (list: Note[]) => {
-    for (const c of list) {
-      if (chosen.length >= n) break;
-      if (chosen.every((x) => x.fingering !== c.fingering && x.midi !== c.midi)) chosen.push(c);
+export function bandSequence(inBand: string[], known: string[], rng: () => number, n = BAND_NOTES): string[] {
+  if (inBand.length === 1) return Array(n).fill(inBand[0]);
+  const idx = new Map(inBand.map((id, i) => [id, i]));
+  const isNew = (id: string) => !known.includes(id);
+  const out: string[] = [];
+  let cur = inBand.find(isNew) ?? inBand[0];
+  out.push(cur);
+  while (out.length < n) {
+    const ci = idx.get(cur)!;
+    const cands = inBand.filter((id) => id !== cur);
+    const w = cands.map((id) => {
+      const d = Math.abs(idx.get(id)! - ci);
+      const near = d === 1 ? 4 : d === 2 ? 2 : 0.7;
+      const seen = out.filter((x) => x === id).length;
+      return near * (isNew(id) ? 1.6 : 1) * (seen === 0 ? 3 : 1);
+    });
+    const sum = w.reduce((a, b) => a + b, 0);
+    let r = rng() * sum;
+    let pick = cands[cands.length - 1];
+    for (let i = 0; i < cands.length; i++) {
+      r -= w[i];
+      if (r <= 0) {
+        pick = cands[i];
+        break;
+      }
     }
-  };
-  take(ranked.filter((c) => fam.has(c.id)));
-  take(ranked.filter((c) => !fam.has(c.id)));
-  const ids = chosen.map((c) => c.id);
-  for (let i = ids.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [ids[i], ids[j]] = [ids[j], ids[i]];
+    out.push(pick);
+    cur = pick;
   }
-  return ids;
+  return out;
 }
 
-/**
- * Nächster Schritt: ein Ton, der noch nie dran war, wird erst vorgestellt; sonst eine Karte, die Art
- * wechselt von Karte zu Karte.
- */
-export function nextStep(pool: string[], streak: Record<string, number>, last: { id: string; kind?: CardKind } | null, rng: () => number, known: string[] = []): Step {
-  // neue Töne der Gruppe, die noch nicht vorgestellt wurden, zuerst vorstellen (in Gruppen-Reihenfolge)
-  const unseen = pool.find((id) => streak[id] === undefined && !known.includes(id));
-  if (unseen) return { type: "intro", id: unseen };
-  const id = pickNote(pool, streak, last?.id ?? null, rng, known);
-  const kinds = last?.kind ? CARD_KINDS.filter((k) => k !== last.kind) : CARD_KINDS;
-  const kind = kinds[Math.floor(rng() * kinds.length)];
-  return { type: "card", kind, id, choices: choicesFor(id, kind, rng, CHOICES, pool) };
+/** Notenfolge als ABC (Viertel im 4/4-Takt, Vorzeichen an jeder Note, wo nötig ein Auflösungszeichen) */
+export function bandAbc(ids: string[]): string {
+  const LET: Record<string, string> = { c: "C", d: "D", e: "E", f: "F", g: "G", a: "A", h: "B" };
+  const bars: string[] = [];
+  for (let b = 0; b < ids.length; b += 4) {
+    const state = new Map<string, number>();
+    const toks = ids.slice(b, b + 4).map((id) => {
+      const n = note(id);
+      const L = LET[n.letter];
+      const key = n.letter + n.octave;
+      let acc = "";
+      if (n.alter !== 0) acc = n.alter > 0 ? "^" : "_";
+      else if (state.get(key)) acc = "=";
+      state.set(key, n.alter);
+      const p = n.octave >= 2 ? L.toLowerCase() + "'".repeat(n.octave - 2) : L;
+      return acc + p;
+    });
+    while (toks.length < 4) toks.push("z");
+    bars.push(toks.join(" "));
+  }
+  return `X:1\nT:Notenband\nM:4/4\nL:1/4\nK:C\n${bars.join(" | ")} |]\n`;
 }
 
 /**
