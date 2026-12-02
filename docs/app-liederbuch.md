@@ -112,8 +112,14 @@ mit Mikrofon. Ziel: Lieder digital sammeln, ansehen, vorspielen lassen und dazu 
 ## Übungen und Tonleitern (Menüpunkte)
 - Menü: Liederbuch, Lied hinzufügen, **Übungen**, **Tonleitern**, Töne lernen, Grifftabelle, Einstellungen.
   Einträge öffnen sich wie Lieder (`#/lied/ub-…` bzw. `#/lied/tl-…`, mit Vorspielen, Tempo, Tonart,
-  Wiederholen, Griff, „kann ich“), oben steht die Anleitung; kein Favorit, nicht unter „zuletzt gespielt“,
+  Wiederholen, Griff, „kann ich“, Favorit), oben steht die Anleitung; nicht unter „zuletzt gespielt“,
   Zurück führt zur Liste.
+- Beide Listen sind wie das Liederbuch aufgebaut (`app/src/ui/collections.ts`): oben **Favoriten** als
+  Kacheln, darunter „Alle Übungen“ bzw. „Alle Tonleitern“ mit Anzahl, **Suche** (Titel, Bereich,
+  Schwierigkeit bzw. Tonart und Art; jedes Wort für sich) und den Filter-Chips hinter dem Filter-Knopf.
+  Jede Zeile hat „kann ich“ und einen Stern. „Zuletzt gespielt“ gibt es dort bewusst nicht (wenige
+  Einträge; was man gerade übt, markiert man als Favorit). Favoriten von Übungen und Tonleitern stehen
+  nicht im Liederbuch. Suche, Filter und Scrollstand bleiben während der Sitzung erhalten.
 - **Übungen** (`app/src/songs/exercises.ts`, Inhalt `exercise-data.ts`): 29 Übungen, 16–24 Takte, nach
   gängiger Praxis recherchiert (Linde, Heyens, Staeps, Dolmetsch Recorder Method, ARS Thumb Technique) in
   neun Bereichen – lange Töne & Atem, Bindungen über den Bruch (z. B. d²–e²), Sprünge hoch und tief (bis
