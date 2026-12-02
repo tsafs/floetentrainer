@@ -73,10 +73,10 @@ function saveState(s: ListState): void {
   }
 }
 
-const ICON_STAR = `<svg class="star" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 2.6l2.55 5.36 5.86.74-4.3 4.05 1.1 5.8L11 15.73l-5.2 2.82 1.1-5.8-4.3-4.05 5.86-.74z" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
-const ICON_SEARCH = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="7.6" cy="7.6" r="5" fill="none" stroke-width="1.5"/><path d="M11.4 11.4l4.4 4.4" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+export const ICON_STAR = `<svg class="star" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 2.6l2.55 5.36 5.86.74-4.3 4.05 1.1 5.8L11 15.73l-5.2 2.82 1.1-5.8-4.3-4.05 5.86-.74z" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
+export const ICON_SEARCH = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="7.6" cy="7.6" r="5" fill="none" stroke-width="1.5"/><path d="M11.4 11.4l4.4 4.4" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 const ICON_SORT = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M5.5 3v12M2.8 12.3 5.5 15l2.7-2.7M12.5 15V3M9.8 5.7 12.5 3l2.7 2.7" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const ICON_FILTER = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 4.5h13M5 9h8M7.5 13.5h3" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+export const ICON_FILTER = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 4.5h13M5 9h8M7.5 13.5h3" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 const ICON_PLUS = `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v13M3.5 10h13" fill="none" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
 /** „d¹–e²“ */

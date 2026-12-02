@@ -189,7 +189,7 @@ export const songView: View = (root, ctx) => {
       <p class="meta">${composer ? `<span class="cmp" title="${composer === "Volksweise" ? "Volksweise: überlieferte Melodie, Komponist unbekannt" : esc(composer)}">${esc(composer)}</span><span class="sep">·</span>` : ""}<span class="rest">${song.subtitle ? `${esc(song.subtitle)} · ` : ""}${esc(song.keyName)} · <span class="ts">${song.time.num}/${song.time.den}</span> · ${tempoMark(song, 100)}</span></p>
     </div>
     <button class="iconbtn knownbtn" data-act="known" aria-pressed="${isKnown(ctx.data, song.id)}" aria-label="Kann ich" title="Kann ich">${ICON_KNOWN}</button>
-    <button class="iconbtn favbtn" data-act="fav" aria-pressed="${isFav(ctx.data, song.id)}" aria-label="Favorit"${extra ? " hidden" : ""}>${ICON_STAR}</button>
+    <button class="iconbtn favbtn" data-act="fav" aria-pressed="${isFav(ctx.data, song.id)}" aria-label="Favorit">${ICON_STAR}</button>
     ${menuSlot()}
   </header>
   ${extra?.note ? `<p class="exnote" data-testid="exercise-note">${esc(extra.note)}</p>` : ""}

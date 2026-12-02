@@ -1954,6 +1954,9 @@ ul.tiles {
 .library h2 {
   margin-bottom: 2px;
 }
+.collection > p.help {
+  margin-bottom: 18px;
+}
 .library .fpanel {
   padding: 2px 0 12px;
   border-bottom: 1px solid var(--track);
@@ -2618,10 +2621,6 @@ ul.tiles {
   font-size: 0.95rem;
   line-height: 1.35;
   margin: -2px 0 0;
-}
-.collection .fpanel {
-  border-bottom: 1px solid var(--track);
-  padding-bottom: 10px;
 }
 
 /* Notenband (Töne lernen): Regeln aus dem früheren Notenband (Git-Stand 44330f2) */
