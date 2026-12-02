@@ -1,8 +1,10 @@
 // Mitlaufender Balken im Notenbild (Abspielposition), für Vorspielen und Mitspielen im Takt-Modus.
 //
 // Ein senkrechter, halbtransparenter Balken über die Höhe des Notensystems der aktuellen Zeile. Seine
-// x-Lage kommt aus der Stelle im Zeitplan (in Vierteln): zwischen den Notenköpfen (bzw. Pausen) eines
-// Takts linear verteilt, nach der letzten Note des Takts weiter bis zum ersten Kopf des nächsten Takts
+// x-Lage kommt aus der Stelle im Zeitplan (in Vierteln): Beim Einsatz einer Note berührt er mit seiner
+// rechten Kante gerade die linke Kante ihres Kopfs (bzw. der Pause) – in dem Moment wird sie markiert
+// und man soll spielen. Dazwischen linear verteilt, nach der letzten Note des Takts weiter bis zum
+// ersten Kopf des nächsten Takts
 // (in derselben Zeile) bzw. bis zum Taktstrich am Zeilenende – so läuft er gleichmäßig im Tempo. Beim
 // Zeilenwechsel und bei Sprüngen der Wiederholung springt er. Beim Einzählen steht er an der ersten
 // Note, im Warte-Modus des Mitspielens an der Note, auf die gewartet wird.
@@ -20,7 +22,7 @@ const WIDTH = 2.5;
 /** so weit (in Zwischenräumen) ragt er über die oberste und unter die unterste Notenlinie */
 const OVER = 1.1;
 
-/** Lage des Balkens: Zeile und x in Pixeln (bezogen auf das SVG der Zeile) */
+/** Lage des Balkens: Zeile und x seiner rechten Kante in Pixeln (bezogen auf das SVG der Zeile) */
 export interface PlayheadSpot {
   sys: number;
   x: number;
@@ -49,23 +51,23 @@ export function playheadSpot(song: Song, score: Pick<Score, "barGeom">, tl: Time
   const b = bars[j];
   const g = score.barGeom(b.index);
   const evs = song.bars[b.index]?.events;
-  if (!g || !evs?.length || !g.xs.length) return null;
+  if (!g || !evs?.length || !g.lefts.length) return null;
   const r = Math.min(Math.max(q - b.start, 0), b.dur);
   const k = Math.max(0, lastAtOrBefore(evs, r, (e) => e.offset));
   const q0 = evs[k].offset;
-  const x0 = g.xs[k];
+  const x0 = g.lefts[k];
   let q1: number;
   let x1: number;
   if (k + 1 < evs.length) {
     q1 = evs[k + 1].offset;
-    x1 = g.xs[k + 1];
+    x1 = g.lefts[k + 1];
   } else {
     q1 = b.dur;
     x1 = g.x1;
     // geht es nahtlos im nächsten Takt derselben Zeile weiter: bis zu dessen erstem Kopf
     const nb = bars[j + 1];
     const ng = nb && nb.index === b.index + 1 && Math.abs(nb.start - (b.start + b.dur)) < EPS ? score.barGeom(nb.index) : undefined;
-    if (ng && ng.sys === g.sys && ng.xs.length) x1 = ng.xs[0];
+    if (ng && ng.sys === g.sys && ng.lefts.length) x1 = ng.lefts[0];
   }
   const f = q1 - q0 > EPS ? Math.min(1, Math.max(0, (r - q0) / (q1 - q0))) : 0;
   return { sys: g.sys, x: x0 + (x1 - x0) * f };
@@ -121,7 +123,7 @@ export class Playhead {
       this.el.style.height = `${(st.bottom - st.top + 2 * OVER * st.unit).toFixed(1)}px`;
       this.sys = spot.sys;
     }
-    this.el.style.transform = `translate3d(${(this.x + spot.x - WIDTH / 2).toFixed(2)}px, ${this.y.toFixed(1)}px, 0)`;
+    this.el.style.transform = `translate3d(${(this.x + spot.x - WIDTH).toFixed(2)}px, ${this.y.toFixed(1)}px, 0)`;
     this.el.classList.add("on");
     this.el.dataset.sys = String(spot.sys);
   }

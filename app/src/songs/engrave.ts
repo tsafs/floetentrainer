@@ -617,6 +617,8 @@ export interface BarGeom {
   x1: number;
   /** Mitte jedes Ereignisses (Notenkopf bzw. Pause), in der Reihenfolge von Bar.events */
   xs: number[];
+  /** linke Kante jedes Ereignisses (Notenkopf bzw. Pause): hier steht der Balken beim Einsatz */
+  lefts: number[];
 }
 
 /** Notenbild auf der Seite, mit Haken für Markierung, Mitscrollen und Taktauswahl */
@@ -659,7 +661,17 @@ export function renderScore(song: Song, opts: { width: number; sp?: number; band
   const geom = new Map<number, BarGeom>();
   eng.layout.systems.forEach((sy, k) => {
     const u = eng.systems[k].unit;
-    for (const bl of sy.bars) geom.set(bl.index, { sys: k, x0: bl.x0 * u, x1: bl.x1 * u, xs: bl.xs.map((x) => x * u) });
+    for (const bl of sy.bars) {
+      const evs = song.bars[bl.index]?.events ?? [];
+      const half = (q: number) => {
+        const e = evs[q];
+        if (!e) return 0;
+        if (e.kind === "note") return headHalf(e.dur);
+        const g = restGlyph(e.dur);
+        return (g.x1 - g.x0) / 2;
+      };
+      geom.set(bl.index, { sys: k, x0: bl.x0 * u, x1: bl.x1 * u, xs: bl.xs.map((x) => x * u), lefts: bl.xs.map((x, q) => (x - half(q)) * u) });
+    }
   });
   return {
     el,
