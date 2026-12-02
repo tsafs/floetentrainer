@@ -14,6 +14,8 @@ import { ICON_MENU, ICON_X } from "./common";
 const ENTRIES: { route: string; label: string }[] = [
   { route: "", label: "Liederbuch" },
   { route: "lied-hinzufuegen", label: "Lied hinzufügen" },
+  { route: "uebungen", label: "Übungen" },
+  { route: "tonleitern", label: "Tonleitern" },
   { route: "lernen", label: "Töne lernen" },
   { route: "griffe", label: "Grifftabelle" },
   { route: "einstellungen", label: "Einstellungen" },

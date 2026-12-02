@@ -138,6 +138,17 @@ for (const size of SIZES) {
       await shot(page, "n5-note-falsch");
     });
 
+    test("Übungen und Tonleitern", async ({ page }) => {
+      await open(page, "#/uebungen");
+      await shot(page, "u1-uebungen");
+      await page.goto("./#/lied/ub-diminution-halbe-bis-sechzehntel");
+      await shot(page, "u2-uebung");
+      await page.goto("./#/tonleitern");
+      await shot(page, "t1-tonleitern");
+      await page.goto("./#/lied/tl-d-dur-tonleiter");
+      await shot(page, "t2-tonleiter");
+    });
+
     test("Grifftabelle, Tonseite, Einstellungen, Menü", async ({ page }) => {
       await open(page, "#/griffe");
       await shot(page, "g1-griffe");

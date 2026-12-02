@@ -5,39 +5,36 @@ import { emptyData, menuTo, seed, stored } from "./util";
 const card = (page: Page, kind: string, id: string, choices: string[] = []) =>
   page.evaluate(([k, i, c]) => (window as unknown as { __learnCard(k: string, i: string, c: string[]): void }).__learnCard(k as string, i as string, c as unknown as string[]), [kind, id, choices] as const);
 
-test("aus dem Menü: erst Töne wählen; neue Töne werden vorgestellt, gefragt werden nur die unbekannten", async ({ page }) => {
+test("aus dem Menü: erst Töne wählen; neue Töne kommen in der alten Reihenfolge, nicht alle auf einmal", async ({ page }) => {
   await seed(page, emptyData());
   await page.goto("./");
   await menuTo(page, "Töne lernen");
   await expect(page.getByRole("heading", { name: "Töne auswählen" })).toBeVisible();
+  await page.getByRole("button", { name: "Ich kann noch keinen" }).click();
+  await expect(page.getByTestId("pool-info")).toContainText("Als Nächstes: h1, a1 und g1, danach c2 und d2");
   await page.getByRole("button", { name: "Alle ohne Vorzeichen" }).click();
-  await expect(page.getByTestId("pool-info")).toHaveText("Geübt werden 10 Töne.");
   await page.getByTestId("half-notes").getByRole("button", { name: "fis¹" }).click();
-  await expect(page.getByTestId("pool-info")).toHaveText("Geübt werden 9 Töne.");
+  // Stammtöne und fis¹ bekannt: als Nächstes cis², danach b¹ und es¹
+  await expect(page.getByTestId("pool-info")).toContainText("Als Nächstes: cis2, danach b1 und es1");
   expect((await stored(page)).learn.known).toContain("fis1");
   await page.getByRole("button", { name: "Üben" }).click();
-  const halftones = ["cis1", "es1", "gis1", "b1", "cis2", "es2", "fis2", "gis2", "b2"];
-  // erster Schritt: Vorstellung eines neuen Tons (wie früher „Neuer Ton“)
+  // erster Schritt: Vorstellung des neuen Tons cis² (wie früher „Neuer Ton“)
   const main = page.locator("main.prac");
   await expect(main).toHaveAttribute("data-step", "intro");
-  expect(halftones).toContain(await main.getAttribute("data-note"));
+  await expect(main).toHaveAttribute("data-note", "cis2");
   await expect(page.getByTestId("panel")).toContainText("Neu");
   await page.getByRole("button", { name: "Verstanden" }).click();
-  // weiter mit Vorstellungen und Karten, alle zu Halbtönen
-  for (let i = 0; i < 12; i++) {
+  // danach nur cis² und Wiederholung bekannter Töne – keine anderen Halbtöne
+  const allowed = new Set(["cis2", "fis1", "c1", "d1", "e1", "f1", "g1", "a1", "h1", "c2", "d2", "e2", "f2", "g2", "a2", "h2", "c3"]);
+  for (let i = 0; i < 10; i++) {
     const m = page.locator("main.prac");
-    const step = await m.getAttribute("data-step");
+    await expect(m).toHaveAttribute("data-step", "card");
     const id = (await m.getAttribute("data-note"))!;
-    expect(halftones).toContain(id);
-    if (step === "intro") await page.getByRole("button", { name: "Verstanden" }).click();
-    else {
-      await m.locator(`[data-choice="${id}"]`).click();
-      await expect(page.getByTestId("panel")).toContainText("Richtig");
-      await m.click(); // Tippen geht schneller weiter
-    }
+    expect(allowed.has(id)).toBe(true);
+    await m.locator(`[data-choice="${id}"]`).click();
+    await expect(page.getByTestId("panel")).toContainText("Richtig");
+    await m.click(); // Tippen geht schneller weiter
   }
-  await expect(page.getByTestId("count")).toHaveText(/von 20|Neuer Ton/);
-  expect(Number(await page.locator(".bar").getAttribute("aria-valuenow"))).toBeGreaterThan(0);
 });
 
 test("Karte falsch: „Nicht ganz“ mit der richtigen Lösung, „Weiter“; „Weiß nicht“; × zeigt die Auswertung; gelernt nach 5 richtigen", async ({ page }) => {

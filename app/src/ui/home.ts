@@ -153,11 +153,11 @@ export const libraryView: View = (root, ctx) => {
       <button class="toolbtn" data-act="filters" aria-expanded="${st.panel === "filters"}" aria-controls="filters" aria-label="Filter" title="Filter">${ICON_FILTER}<b class="fcount" data-testid="filter-count"></b></button>
       <button class="toolbtn" data-act="sort" aria-expanded="${st.panel === "sort"}" aria-controls="sortpanel" aria-label="Sortieren" title="Sortieren">${ICON_SORT}</button>
     </div>
-    <div class="panel sortpanel" id="sortpanel"${st.panel === "sort" ? "" : " hidden"}>
+    <div class="fpanel sortpanel" id="sortpanel"${st.panel === "sort" ? "" : " hidden"}>
       <p class="flab">Sortieren nach</p>
       <div class="chips" role="radiogroup" aria-label="Sortieren nach" data-testid="sort">${SORTS.map((k) => `<button class="chip" role="radio" data-sort="${k}" aria-checked="${k === st.sort}">${SORT_LABEL[k]}</button>`).join("")}</div>
     </div>
-    <div class="panel filters" id="filters"${st.panel === "filters" ? "" : " hidden"}>
+    <div class="fpanel filters" id="filters"${st.panel === "filters" ? "" : " hidden"}>
       <div class="chips" role="group" aria-label="Favoriten und Stand">${chip("favs", "1", "nur Favoriten", st.filter.favs)}${KNOWN_STATUSES.map((k) => chip("status", k, STATUS_LABEL[k], st.filter.status.includes(k))).join("")}</div>
       <p class="flab">Rubrik</p>
       <div class="chips" role="group" aria-label="Rubrik">${GENRES.map((g) => chip("genres", g, GENRE_LABEL[g], st.filter.genres.includes(g))).join("")}</div>

@@ -1,6 +1,6 @@
 // Töne lernen: Auswahl der geübten Töne, Ziehen, Antwortmöglichkeiten, gelernte Töne.
 import { describe, expect, it } from "vitest";
-import { choicesFor, LEARNED_STREAK, nextStep, pickNote, practicePool, recordAnswer, type CardKind } from "../../src/music/learn";
+import { choicesFor, currentNew, LEARNED_STREAK, nextStep, pickNote, practicePool, recordAnswer, STAGES, type CardKind } from "../../src/music/learn";
 import { CHART, note } from "../../src/music/notes";
 import { normalizeData } from "../../src/store/data";
 
@@ -16,11 +16,35 @@ function seeded(seed = 1): () => number {
 }
 
 describe("Töne lernen", () => {
-  it("geübt werden die Töne, die sie noch nicht kann; kann sie alle, dann alle", () => {
-    expect(practicePool([])).toHaveLength(25);
-    expect(practicePool(["c1", "d1"])).not.toContain("c1");
-    expect(practicePool(["c1", "d1"])).toHaveLength(23);
+  it("neue Töne kommen in der Reihenfolge der früheren Lernstufen, nicht alle auf einmal", () => {
+    // alle 25 Töne der Grifftabelle kommen genau einmal vor
+    expect(STAGES.flatMap((s) => s.notes).sort()).toEqual(CHART.map((n) => n.id).sort());
+    expect(currentNew([])).toEqual(["h1", "a1", "g1"]);
+    expect(practicePool([])).toEqual(["g1", "a1", "h1"]);
+    // erste Gruppe bekannt: c² und d² sind dran, die bekannten zur Wiederholung dabei
+    expect(currentNew(["h1", "a1", "g1"])).toEqual(["c2", "d2"]);
+    expect(practicePool(["h1", "a1", "g1"])).toEqual(["g1", "a1", "h1", "c2", "d2"]);
+    // alle Stammtöne bekannt: zuerst b¹ und es¹
+    const plain = CHART.filter((n) => n.alter === 0).map((n) => n.id);
+    expect(currentNew([...plain, "fis1", "cis2"])).toEqual(["b1", "es1"]);
+    // eine Gruppe teilweise bekannt: nur die fehlenden
+    expect(currentNew(["h1", "g1"])).toEqual(["a1"]);
+    // alles bekannt: alle zur Wiederholung
+    expect(currentNew(CHART.map((n) => n.id))).toEqual([]);
     expect(practicePool(CHART.map((n) => n.id))).toHaveLength(25);
+  });
+
+  it("bekannte Töne kommen zur Wiederholung seltener dran als neue", () => {
+    const rng = seeded(5);
+    const pool = ["g1", "a1", "h1", "c2", "d2"];
+    const counts: Record<string, number> = {};
+    let last: string | null = null;
+    for (let i = 0; i < 4000; i++) {
+      const id = pickNote(pool, { c2: 1, d2: 1 }, last, rng, ["g1", "a1", "h1"]);
+      counts[id] = (counts[id] ?? 0) + 1;
+      last = id;
+    }
+    expect(counts.c2 + counts.d2).toBeGreaterThan(counts.g1 + counts.a1 + counts.h1);
   });
 
   it("nie zweimal hintereinander derselbe Ton; seltener richtige öfter", () => {
@@ -55,6 +79,8 @@ describe("Töne lernen", () => {
   it("ein Ton, der noch nie dran war, wird erst vorgestellt; danach Karten, deren Art wechselt", () => {
     const rng = seeded(11);
     expect(nextStep(["c1"], {}, null, rng)).toEqual({ type: "intro", id: "c1" });
+    // bekannte Töne werden nicht vorgestellt; neue der Gruppe in Reihenfolge
+    expect(nextStep(["g1", "c2", "d2"], {}, null, rng, ["g1"])).toEqual({ type: "intro", id: "c2" });
     const streak = { c1: 0, d1: 0, e1: 0 };
     let last: { id: string; kind?: CardKind } | null = null;
     for (let i = 0; i < 50; i++) {

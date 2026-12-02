@@ -9,6 +9,8 @@ mit Mikrofon. Ziel: Lieder digital sammeln, ansehen, vorspielen lassen und dazu 
 - Mikrofon ganz: Mitspielen, Stimmgerät, Flöte einstellen (Flötenprofile, Stimmton), Testboard, Diagnose,
   Verzögerung abgleichen. Die Abhängigkeit `pitchy` fällt weg.
 - Kapitel aus dem Heft als Gliederung der Liste (ersetzt durch Rubriken).
+- Die kurzen „Ersten Übungen“ des Hefts (Übung 1–5): keine Lieder, stehen nicht im Liederbuch
+  (`app/scripts/heft-songs.py` liest EXERCISES nicht mehr; im Heft bleiben sie).
 - Noten einscannen in der App: **nicht** selbst gebaut. Fotos erkennt eine externe App (z. B. Andromr, frei,
   Android), die MusicXML ausgibt; die App liest MusicXML und ABC. Keine Bilder-Ansicht.
   MusicXML wird intern nach ABC übersetzt und vom ABC-Leser gelesen (eine Regel für beide Formate);
@@ -88,7 +90,12 @@ mit Mikrofon. Ziel: Lieder digital sammeln, ansehen, vorspielen lassen und dazu 
 ## Töne lernen (Menüpunkt)
 - `#/lernen`, im Menü nach „Lied hinzufügen“. Nur Noten lernen: kein Mikrofon, kein Vorspielen, keine Stufen.
 - Zuerst die Töne wählen, die sie schon kann („Ich kann noch keinen“, „Alle ohne Vorzeichen“, einzeln
-  antippen). Geübt werden die übrigen (kann sie alle: alle).
+  antippen). Neue Töne kommen **nicht alle auf einmal**, sondern in der Reihenfolge der früheren Lernstufen
+  (Git-Stand 44330f2, `src/music/levels.ts`): h¹ a¹ g¹ · c² d² · e¹ d¹ · fis¹ · e² f¹ · c¹ · cis² f² g² ·
+  a² h² c³ · b¹ es¹ · cis¹ gis¹ fis² · es² gis² b². Dran ist jeweils die erste Gruppe mit unbekannten Tönen;
+  sitzen sie (fünfmal hintereinander richtig), kommt die nächste. Bekannte Töne kommen seltener zur
+  Wiederholung dazu; falsche Antwortmöglichkeiten zuerst aus bekannten und gerade gelernten Tönen. Die
+  Auswahlseite und die Auswertung nennen, was als Nächstes kommt.
 - **Oberfläche wie die frühere Übung** (Git-Stand 44330f2: `src/ui/practice.ts`, Sitzungsende in
   `src/ui/pages.ts`, CSS-Regeln `.prac`, `.barrow`, `.stage`, `.btns`, `.panel`, `.summary` … von dort):
   × mit Fortschrittsbalken und Zähler, neue Töne werden erst vorgestellt („Neuer Ton“, Griffbild, Lage, Tipp,
@@ -98,6 +105,23 @@ mit Mikrofon. Ziel: Lieder digital sammeln, ansehen, vorspielen lassen und dazu 
 - 20 Karten je Durchgang, dann Auswertung wie früher („Wunderbar“/„Geschafft“, richtig, schwierig waren, neu
   gelernt). Fünfmal hintereinander richtig → der Ton kommt zu „kann ich“. Daten `learn: { known, streak }`
   (optional, ohne Versionssprung). Logik `app/src/music/learn.ts`, Seite `app/src/ui/learn.ts`.
+
+## Übungen und Tonleitern (Menüpunkte)
+- Menü: Liederbuch, Lied hinzufügen, **Übungen**, **Tonleitern**, Töne lernen, Grifftabelle, Einstellungen.
+  Einträge öffnen sich wie Lieder (`#/lied/ub-…` bzw. `#/lied/tl-…`, mit Vorspielen, Tempo, Tonart,
+  Wiederholen, Griff, „kann ich“), oben steht die Anleitung; kein Favorit, nicht unter „zuletzt gespielt“,
+  Zurück führt zur Liste.
+- **Übungen** (`app/src/songs/exercises.ts`, Inhalt `exercise-data.ts`): 29 Übungen, 16–24 Takte, nach
+  gängiger Praxis recherchiert (Linde, Heyens, Staeps, Dolmetsch Recorder Method, ARS Thumb Technique) in
+  neun Bereichen – lange Töne & Atem, Bindungen über den Bruch (z. B. d²–e²), Sprünge hoch und tief (bis
+  c³/d³), Zunge (du, dü-gü), Rhythmus von langsam bis schnell (Halbe → Sechzehntel), Gabelgriffe & Halbtöne,
+  hohe Töne (Daumen), Dreiklänge & Terzen, melodische Übungen (Kadenzen, Quintfall, Modulation zur Dominante
+  und Paralleltonart) – je Einsteiger, Fortgeschritten, Anspruchsvoll. Filter nach Bereich und Schwierigkeit.
+  Jede Übung wird geprüft (Taktlängen, Umfang c¹–d³, Länge; `tests/unit/exercises.test.ts`).
+- **Tonleitern** (`app/src/songs/scales.ts`, erzeugt): Dur und Moll bis fünf Vorzeichen im Quintenzirkel,
+  je Tonleiter (erst Viertel, dann Achtel; C-, D-Dur und c-, d-Moll über zwei Oktaven), bei Moll natürlich,
+  harmonisch und melodisch, dazu Dreiklänge (I–IV–V–I, Dominante in Moll mit Leitton) und gebrochene Terzen.
+  Filter Dur/Moll und Art. Tests `tests/unit/scales.test.ts`.
 
 ## Datenformat Version 3
 Umwandlung aus Version 2: Lernstand, Flöten und Mitspiel-Einstellungen entfallen; Tempo je Lied und eigene
