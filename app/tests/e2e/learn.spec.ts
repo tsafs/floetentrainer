@@ -74,3 +74,21 @@ test("Antworten als Griffe: Knöpfe zeigen Griffbilder", async ({ page }) => {
   await expect(page.getByTestId("band-buttons").locator(".flute").first()).toBeVisible();
   await expect(page.getByTestId("band-q")).toContainText("Griff");
 });
+
+test("Band: die Rückmeldung am Knopf gilt nur für den zuletzt getippten Knopf", async ({ page }) => {
+  await seed(page, { ...emptyData(), learn: { known: [], streak: { g1: 0, a1: 0, h1: 0 } } });
+  await page.goto("./#/lernen");
+  await band(page, ["g1", "a1", "h1", "a1", "g1"], ["g1", "a1", "h1", "c2"]);
+  const btns = page.getByTestId("band-buttons");
+  const tap = (id: string) => btns.locator(`[data-choice="${id}"]`).dispatchEvent("pointerdown");
+  await tap("g1");
+  await tap("a1");
+  await tap("h1");
+  await expect(btns.locator(".tap-ok, .tap-err")).toHaveCount(1);
+  await expect(btns.locator('[data-choice="h1"]')).toHaveClass(/tap-ok/);
+  await tap("c2"); // falsch
+  await expect(btns.locator(".tap-ok, .tap-err")).toHaveCount(1);
+  await expect(btns.locator('[data-choice="c2"]')).toHaveClass(/tap-err/);
+  // nach dem Aufblinken ist auch diese Markierung weg
+  await expect(btns.locator(".tap-ok, .tap-err")).toHaveCount(0);
+});

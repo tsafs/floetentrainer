@@ -287,6 +287,17 @@ export const learnView: View = (root, ctx) => {
       barI.style.width = `${Math.round((k / R.ids.length) * 100)}%`;
     }
 
+    /**
+     * Rückmeldung am getippten Knopf: kurz grün bzw. rot. Immer nur an einem Knopf – die anderen verlieren
+     * ihre Markierung sofort, und sie verschwindet nach dem Aufblinken von selbst.
+     */
+    function flash(b: HTMLButtonElement, cls: "tap-ok" | "tap-err") {
+      main.querySelectorAll<HTMLButtonElement>(".bandbtns button").forEach((x) => x.classList.remove("tap-ok", "tap-err"));
+      void b.offsetWidth;
+      b.classList.add(cls);
+      b.addEventListener("animationend", () => b.classList.remove(cls), { once: true });
+    }
+
     function answer(id: string, b: HTMLButtonElement) {
       if (cur >= R.ids.length) return;
       const want = R.ids[cur];
@@ -299,9 +310,7 @@ export const learnView: View = (root, ctx) => {
           ctx.save();
         }
         el(cur)?.classList.add("miss");
-        b.classList.remove("tap-err");
-        void b.offsetWidth;
-        b.classList.add("tap-err");
+        flash(b, "tap-err");
         q.innerHTML = `Nicht ganz – das war ${mode === "griff" ? "der Griff für " : ""}${nameHtml(id)}.`;
         q.classList.add("warn");
         return;
@@ -314,9 +323,7 @@ export const learnView: View = (root, ctx) => {
       const e = el(cur);
       e?.classList.remove("miss");
       e?.classList.add(R.ok[cur] ? "hit" : "miss");
-      b.classList.remove("tap-ok");
-      void b.offsetWidth;
-      b.classList.add("tap-ok");
+      flash(b, "tap-ok");
       q.classList.remove("warn");
       q.textContent = mode === "griff" ? "Tippe den Griff der Note an der Marke." : "Tippe den Namen der Note an der Marke.";
       wrongHere = false;
