@@ -146,6 +146,8 @@ export interface AppData {
 export interface Learn {
   known: string[];
   streak: Record<string, number>;
+  /** Antworten auf dem Notenband: Namen (Standard) oder Griffbilder */
+  mode?: "name" | "griff";
 }
 
 export const ZOOM_MIN = 60;
@@ -273,6 +275,7 @@ export function normalizeData(raw: unknown): AppData {
     const streak: Record<string, number> = {};
     if (isObj(d.learn.streak)) for (const [k, v] of Object.entries(d.learn.streak)) if (CHART_IDS.includes(k) && isNum(v)) streak[k] = Math.max(0, Math.min(99, Math.round(v)));
     out.learn = { known, streak };
+    if (d.learn.mode === "griff") out.learn.mode = "griff";
   }
   return out;
 }

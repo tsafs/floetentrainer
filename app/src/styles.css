@@ -2623,3 +2623,106 @@ ul.tiles {
   border-bottom: 1px solid var(--track);
   padding-bottom: 10px;
 }
+
+/* Notenband (Töne lernen): Regeln aus dem früheren Notenband (Git-Stand 44330f2) */
+.score .hit {
+  fill: var(--ok);
+  stroke: var(--ok);
+}
+.score .miss {
+  fill: var(--err);
+  stroke: var(--err);
+}
+.score .cur.hit,
+.score .cur.miss {
+  fill: var(--mark);
+  stroke: var(--mark);
+}
+.prac.band .stage {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.bandview {
+  position: relative;
+  width: min(100vw, 960px);
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.bandview > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.bandbg .sline,
+.bandhead .sline {
+  stroke: var(--staff);
+}
+.bandhead .paper {
+  fill: var(--paper);
+}
+.bandhead .fade0 {
+  stop-color: var(--paper);
+  stop-opacity: 1;
+}
+.bandhead .fade1 {
+  stop-color: var(--paper);
+  stop-opacity: 0;
+}
+.bandhead .clef {
+  fill: var(--clef);
+}
+.bandhead .tsig {
+  fill: var(--ink);
+}
+.bandtrack {
+  will-change: transform;
+}
+.bandtrack .score svg.sys {
+  overflow: visible;
+}
+.bandmark {
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--mark);
+  opacity: 0.28;
+  pointer-events: none;
+}
+.bandtrack .blabel {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+  font-style: italic;
+  font-size: 0.95rem;
+  color: var(--soft);
+  pointer-events: none;
+}
+.bandtrack .blabel.song {
+  color: var(--play);
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .prac.band {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .prac.band .answer {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 16px;
+  }
+}
+.prac.band .q.warn {
+  color: var(--err);
+}
+.prac.band .q.hint {
+  color: var(--soft);
+  font-style: italic;
+}
+
+.learnband .bandbtns button {
+  touch-action: manipulation;
+}
+.learnband .btns.fing button .flute {
+  height: min(120px, 18vh);
+}
