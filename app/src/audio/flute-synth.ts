@@ -46,14 +46,14 @@ export const GLIDE = 0.02;
 /** Obertöne (Amplituden ab Grundton): etwas voller, damit der Ton auch auf kleinen Lautsprechern trägt */
 const HARMONICS = [1, 0.2, 0.12, 0.06, 0.035, 0.018];
 /** Vibrato: Einsatz nach so vielen s, dann in VIBRATO_FADE s auf volle Tiefe */
-const VIBRATO_DELAY = 0.18;
-const VIBRATO_FADE = 0.3;
+const VIBRATO_DELAY = 0.25;
+const VIBRATO_FADE = 0.45;
 /** Tiefe in Cent (Tonhöhe) und relativ zur Lautstärke */
-const VIBRATO_CENTS = 9;
-const VIBRATO_AMP = 0.035;
+const VIBRATO_CENTS = 7;
+const VIBRATO_AMP = 0.025;
 /** Grundtempo in Hz (je Ton zufällig ±VIBRATO_SPREAD) */
-const VIBRATO_RATE = 5.2;
-const VIBRATO_SPREAD = 0.06;
+const VIBRATO_RATE = 4.5;
+const VIBRATO_SPREAD = 0.05;
 
 export const CLICK_FREQ = 1250;
 export const CLICK_ACCENT_FREQ = 1900;
