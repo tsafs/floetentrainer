@@ -117,10 +117,10 @@ describe("Flötenstimme", () => {
       expect(set.value).toBeGreaterThan(0.3);
       expect(set.value).toBeLessThanOrEqual(0.5);
     }
-    // Anblasgeräusch ebenso (die übrigen Regler mit Automatisierung)
+    // Anblasgeräusch und Vibrato-Tiefe ebenso (die übrigen Regler mit Automatisierung, je Ton drei)
     const envs = new Set(h.ctx.oscs.map((o) => o.outs[0]));
     const noise = h.ctx.gains.filter((g) => !envs.has(g) && g.gain.events.length);
-    expect(noise.length).toBe(2);
+    expect(noise.length).toBe(6);
     for (const g of noise) expect(g.gain.events.at(-1)).toMatchObject({ type: "linear", value: 0 });
   });
 });
@@ -690,9 +690,9 @@ describe("Abspieler: fürs Mitspielen", () => {
     const loud = setup(four(), { metronome: true, countIn: false });
     loud.h.advance(1.2);
     expect(quiet.h.ctx.tones().length).toBe(3);
-    // Weg eines Tons: Oszillator → Hüllkurve → Melodie-Regler (0,3) → Ausgang → Begrenzer
+    // Weg eines Tons: Oszillator → Hüllkurve → Vibrato-Lautstärke → Melodie-Regler (0,3) → Ausgang → Begrenzer
     const env = quiet.h.ctx.oscs.find((o) => o.type === "custom")!.outs[0] as FakeGain;
-    const mel = env.outs[0] as FakeGain;
+    const mel = (env.outs[0] as FakeGain).outs[0] as FakeGain;
     expect(mel.gain.value).toBeCloseTo(0.3, 6);
     const out = mel.outs[0] as FakeGain;
     expect(out.outs[0]).toBe(quiet.h.ctx.compressors[0]);
@@ -701,7 +701,7 @@ describe("Abspieler: fürs Mitspielen", () => {
     const click = quiet.h.ctx.oscs.find((o) => o.type === "sine")!.outs[0] as FakeGain;
     expect(click.outs[0]).toBe(out);
     const loudEnv = loud.h.ctx.oscs.find((o) => o.type === "custom")!.outs[0] as FakeGain;
-    expect((loudEnv.outs[0] as FakeGain).outs[0]).toBe(loud.h.ctx.compressors[0]);
+    expect(((loudEnv.outs[0] as FakeGain).outs[0] as FakeGain).outs[0]).toBe(loud.h.ctx.compressors[0]);
     // melody: 0 heißt wie false: keine Töne
     const none = setup(four(), { melody: 0, countIn: false });
     none.h.advance(2.5);

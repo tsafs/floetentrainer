@@ -9,6 +9,9 @@
 // kleine Sprung am Ende jedes Tons war im Offline-Rendern als Knackser an jedem Tonende zu sehen.)
 // Gebundene Töne (Bindebogen): derselbe Klang läuft weiter, nur die Tonhöhe gleitet in GLIDE
 // Sekunden zur neuen (Voice.glide) – kein neuer Einsatz, kein neues Anblasgeräusch.
+// Vibrato: auf längeren Tönen setzt nach VIBRATO_DELAY ein sanftes Vibrato ein (Tonhöhe ±VIBRATO_CENTS,
+// dazu ein wenig Lautstärke), Tempo je Ton leicht verschieden. Die Schwingung kommt aus einem kurzen,
+// geloopten Puffer (ganze Zahl von Perioden), damit Flötentöne die einzigen eigenen Oszillatoren bleiben.
 // Ein Klick: ein sehr kurzer Sinus-Pieks, die betonte Eins lauter und höher; endet ebenfalls auf 0.
 //
 // Hinweis: Die Attrappen (tests/e2e/fake-audio.ts, tests/unit/audio-fake.ts) erkennen Flötentöne am
@@ -40,8 +43,17 @@ const SCOOP_CENTS = -6;
 const SCOOP_TIME = 0.02;
 /** Gleiten der Tonhöhe beim gebundenen Tonwechsel in s: schnell, aber ohne Knacken */
 export const GLIDE = 0.02;
-/** Obertöne (Amplituden ab Grundton), wenig wie bei der Blockflöte */
-const HARMONICS = [1, 0.1, 0.06, 0.02, 0.01];
+/** Obertöne (Amplituden ab Grundton): etwas voller, damit der Ton auch auf kleinen Lautsprechern trägt */
+const HARMONICS = [1, 0.2, 0.12, 0.06, 0.035, 0.018];
+/** Vibrato: Einsatz nach so vielen s, dann in VIBRATO_FADE s auf volle Tiefe */
+const VIBRATO_DELAY = 0.18;
+const VIBRATO_FADE = 0.3;
+/** Tiefe in Cent (Tonhöhe) und relativ zur Lautstärke */
+const VIBRATO_CENTS = 9;
+const VIBRATO_AMP = 0.035;
+/** Grundtempo in Hz (je Ton zufällig ±VIBRATO_SPREAD) */
+const VIBRATO_RATE = 5.2;
+const VIBRATO_SPREAD = 0.06;
 
 export const CLICK_FREQ = 1250;
 export const CLICK_ACCENT_FREQ = 1900;
@@ -75,6 +87,8 @@ export interface Click {
 interface Shared {
   wave: PeriodicWave;
   noise: AudioBuffer;
+  /** eine Sekunde mit genau 5 Sinusperioden (geloopt nahtlos), Tempo über playbackRate */
+  lfo: AudioBuffer;
 }
 
 const shared = new WeakMap<BaseAudioContext, Shared>();
@@ -90,7 +104,11 @@ function sharedFor(ctx: BaseAudioContext): Shared {
     const noise = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-    s = { wave, noise };
+    const lfoLen = Math.max(1, Math.round(ctx.sampleRate));
+    const lfo = ctx.createBuffer(1, lfoLen, ctx.sampleRate);
+    const ld = lfo.getChannelData(0);
+    for (let i = 0; i < lfoLen; i++) ld[i] = Math.sin((2 * Math.PI * 5 * i) / lfoLen);
+    s = { wave, noise, lfo };
     shared.set(ctx, s);
   }
   return s;
@@ -111,7 +129,7 @@ export class FluteSynth {
   /** Plant einen Ton der notierten Höhe `midi` ab `at` ein. Das Ende kommt mit `release`. */
   tone(midi: number, at: number, a4 = 440): Voice {
     const { ctx } = this;
-    const { wave, noise } = sharedFor(ctx);
+    const { wave, noise, lfo } = sharedFor(ctx);
     const freq = toneFreq(midi, a4);
     const attackEnd = at + ATTACK;
 
@@ -125,7 +143,8 @@ export class FluteSynth {
     env.gain.setValueAtTime(0, at);
     env.gain.linearRampToValueAtTime(PEAK, attackEnd);
     env.gain.setTargetAtTime(PEAK * SUSTAIN, attackEnd, DECAY_TAU);
-    osc.connect(env).connect(this.out);
+    const trem = ctx.createGain(); // Lautstärke-Vibrato (um 1 herum)
+    osc.connect(env).connect(trem).connect(this.out);
     /** Lautstärke der Hüllkurve zur Zeit t (nach dem Einsatz, vor dem Ausklingen) */
     const level = (t: number) => PEAK * SUSTAIN + PEAK * (1 - SUSTAIN) * Math.exp(-(t - attackEnd) / DECAY_TAU);
 
@@ -146,8 +165,28 @@ export class FluteSynth {
     const noiseLevel = (t: number) => NOISE_SUSTAIN + (NOISE_ATTACK - NOISE_SUSTAIN) * Math.exp(-(t - noisePeak) / NOISE_TAU);
     src.connect(band).connect(ng).connect(this.out);
 
+    // Vibrato: eine Schwingung steuert Tonhöhe (detune, in Cent) und Lautstärke (trem.gain)
+    const vib = ctx.createBufferSource();
+    vib.buffer = lfo;
+    vib.loop = true;
+    vib.playbackRate.value = (VIBRATO_RATE / 5) * (1 + (Math.random() * 2 - 1) * VIBRATO_SPREAD);
+    const vibOn = at + VIBRATO_DELAY;
+    const vibFull = vibOn + VIBRATO_FADE;
+    const pitchDepth = ctx.createGain();
+    const ampDepth = ctx.createGain();
+    for (const [g, d] of [[pitchDepth, VIBRATO_CENTS], [ampDepth, VIBRATO_AMP]] as const) {
+      g.gain.value = 0;
+      g.gain.setValueAtTime(0, vibOn);
+      g.gain.linearRampToValueAtTime(d, vibFull);
+    }
+    /** Tiefe des Vibratos zur Zeit t, relativ zur vollen */
+    const vibLevel = (t: number) => Math.min(1, Math.max(0, (t - vibOn) / VIBRATO_FADE));
+    vib.connect(pitchDepth).connect(osc.detune);
+    vib.connect(ampDepth).connect(trem.gain);
+
     osc.start(at);
     src.start(at, Math.random() * 1.8);
+    vib.start(at, Math.random() * 0.9);
 
     let released = false;
     let stopAt = Infinity;
@@ -158,6 +197,7 @@ export class FluteSynth {
       stopAt = t;
       osc.stop(t);
       src.stop(t);
+      vib.stop(t);
     };
     return {
       start: at,
@@ -183,6 +223,14 @@ export class FluteSynth {
         env.gain.linearRampToValueAtTime(0, u + RELEASE);
         ng.gain.setValueAtTime(noiseLevel(u), u);
         ng.gain.linearRampToValueAtTime(0, u + RELEASE * 0.7);
+        // Vibrato beim Ausklingen ebenfalls auf 0 (ohne Sprung)
+        const vl = vibLevel(u);
+        pitchDepth.gain.cancelScheduledValues(u);
+        pitchDepth.gain.setValueAtTime(VIBRATO_CENTS * vl, u);
+        pitchDepth.gain.linearRampToValueAtTime(0, u + RELEASE);
+        ampDepth.gain.cancelScheduledValues(u);
+        ampDepth.gain.setValueAtTime(VIBRATO_AMP * vl, u);
+        ampDepth.gain.linearRampToValueAtTime(0, u + RELEASE);
         stop(u + RELEASE_TAIL);
       },
       cut(t: number) {

@@ -95,6 +95,7 @@ export class FakeOsc extends FakeSource {
 export class FakeBufferSource extends FakeSource {
   buffer: unknown = null;
   loop = false;
+  playbackRate = new FakeParam(1);
 }
 
 export class FakeAudioContext {
