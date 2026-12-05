@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { musicXmlToAbc, MusicXmlError } from "../../src/songs/musicxml";
 import { addOwnSongs, looksLikeXml, ownEntryById, readFileImport, readOwn, readTextImport, readXmlImport } from "../../src/songs/own";
 import { parseXml, XmlError } from "../../src/songs/xml";
+import { playOrder } from "../../src/songs/timeline";
 import { defaultData, normalizeData } from "../../src/store/data";
 import { backupJson, parseBackup } from "../../src/store/storage";
 
@@ -42,7 +43,8 @@ describe("MusicXML → Lied", () => {
     expect(c.title).toBe("Test & Lied");
     expect(c.composer).toBe("Johann Muster");
     expect(c.abc).toMatch(/^X:1\nT:Test & Lied\nC:Johann Muster\nM:3\/4\nL:1\/4\nQ:1\/4=96\nK:G\n/);
-    expect(c.omitted).toEqual(["Akkordtöne", "Vorschläge", "weitere Stimmen"]);
+    expect(c.omitted).toEqual(["Akkordtöne", "Vorschläge"]);
+    expect(c.voices).toEqual(["1. Stimme", "2. Stimme"]);
   });
 
   it("Testlied: Noten, Vorzeichen, Bögen, Triole, Atemzeichen, Wiederholung mit Klammern, Liedtext", () => {
@@ -125,7 +127,7 @@ describe("MusicXML → Lied", () => {
     expect(s.notes.length).toBe(1);
   });
 
-  it("Akkorde: der oberste Ton bleibt; zweite Notenzeile wird weggelassen", () => {
+  it("Akkorde: der oberste Ton bleibt; die zweite Notenzeile wird eine eigene Stimme", () => {
     const c = musicXmlToAbc(
       score(
         [`${n("C", 5, 4)}<note><chord/><pitch><step>E</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice></note><backup><duration>4</duration></backup><note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><voice>5</voice><staff>2</staff></note>`],
@@ -134,7 +136,8 @@ describe("MusicXML → Lied", () => {
     );
     expect(c.abc).toContain("e4");
     expect(c.omitted).toContain("Akkordtöne");
-    expect(c.omitted).toContain("weitere Notenzeilen");
+    expect(c.voices).toEqual(["1. Stimme", "2. Stimme"]);
+    expect(c.abc).toContain('V:2 name="2. Stimme"\nC,4');
   });
 
   it("verständliche Fehler: kein XML, keine MusicXML, timewise, ohne Noten", () => {
@@ -192,3 +195,59 @@ describe("MusicXML als eigenes Lied", () => {
     expect(e.error).toMatch(/kein lesbares XML/);
   });
 });
+
+describe("MusicXML: Stimmen und Sprungzeichen", () => {
+  const BOURLESQUE = file("bourlesque-andromr.musicxml").toString("utf8");
+
+  it("Duett aus Andromr: beide Notenzeilen werden Stimmen, die zweite ist wählbar", () => {
+    const r = readXmlImport(BOURLESQUE);
+    expect(r.errors).toEqual([]);
+    const t = r.tunes[0].tune;
+    expect(t.voices.map((v) => v.name)).toEqual(["1. Stimme", "2. Stimme"]);
+    expect(t.omitted).toEqual([]);
+    const ids = (s: { notes: { pitch: { id: string } }[] }) => s.notes.map((x) => x.pitch.id);
+    expect(ids(t.song).slice(0, 6)).toEqual(["g1", "a1", "h1", "c2", "d2", "d2"]);
+    // Wiederholung: Andromr setzt das |: der zweiten Hälfte rechts an den Takt – es gehört an den Anfang
+    expect(t.song.bars.map((b) => b.repeatStart)).toEqual([false, false, false, false, false, true, false, false]);
+    const second = readXmlImport(BOURLESQUE, { voice: 1 }).tunes[0].tune;
+    expect(second.voice).toBe(1);
+    expect(ids(second.song).slice(0, 5)).toEqual(["h1", "g1", "c2", "g1", "h1"]);
+    expect(second.song.bars[0].events.map((e) => e.kind)).toEqual(["rest"]);
+    expect(second.song.bars.map((b) => b.length)).toEqual(t.song.bars.map((b) => b.length));
+  });
+
+  it("Fine und Da Capo von Hand: Vorschlag aus der Fermate, gespeichert und gespielt", () => {
+    const item = readXmlImport(BOURLESQUE).tunes[0];
+    expect(item.suggestFine).toBe(4);
+    const d = defaultData();
+    const [o] = addOwnSongs(d, [{ item, shift: 0, meta: { jumps: { fine: 4, dc: true } } }]);
+    expect(o).toMatchObject({ fine: 4, dc: true });
+    const e = readOwn(o);
+    expect(e.song!.bars[4].fine).toBe(true);
+    expect(e.song!.bars[7].jump).toBe("dc");
+    const a = [0, 1, 2, 3, 4];
+    expect(playOrder(e.song!)).toEqual([...a, ...a, 5, 6, 7, 5, 6, 7, ...a]);
+    // zweite Stimme: dieselben Sprünge
+    expect(playOrder(readOwn(o, 1).song!)).toEqual(playOrder(e.song!));
+    // Ohne Fermate am Abschnittsende kein Vorschlag
+    expect(readXmlImport(score([n("C", 5, 4), n("D", 5, 4)])).tunes[0].suggestFine).toBeUndefined();
+  });
+
+  it("Fine, D.C. al Fine und Segno aus Text und <sound>", () => {
+    const words = (w: string) => `<direction placement="below"><direction-type><words>${w}</words></direction-type></direction>`;
+    const s1 = readXmlImport(score([n("C", 5, 4), `${n("D", 5, 4)}${words("Fine")}`, n("E", 5, 4), `${n("F", 5, 4)}${words("Da Capo al Fine")}`])).tunes[0].tune.song;
+    expect(s1.bars.map((b) => [!!b.fine, b.jump ?? null])).toEqual([
+      [false, null],
+      [true, null],
+      [false, null],
+      [false, "dc"],
+    ]);
+    expect(playOrder(s1)).toEqual([0, 1, 2, 3, 0, 1]);
+    const s2 = readXmlImport(
+      score([n("C", 5, 4), `<direction><direction-type><segno/></direction-type><sound segno="s1"/></direction>${n("D", 5, 4)}`, `${n("E", 5, 4)}<sound fine="yes"/>`, `${n("F", 5, 4)}<sound dalsegno="s1"/>`]),
+    ).tunes[0].tune.song;
+    expect(s2.bars[1].segno).toBe(true);
+    expect(playOrder(s2)).toEqual([0, 1, 2, 3, 1, 2]);
+  });
+});
+

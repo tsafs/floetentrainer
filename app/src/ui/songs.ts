@@ -179,6 +179,9 @@ export const songView: View = (root, ctx) => {
   let sound: Sound = ctx.data.settings.sound;
   let zoom = ctx.data.settings.zoom;
   const composer = ownEntry ? (song.composer ?? "") : heftComposer(song.id);
+  // Mehrstimmige eigene Lieder (z. B. Duett): Stimme wählen
+  const voices = ownEntry?.tune?.voices ?? [];
+  const voiceNow = ownEntry?.tune?.voice ?? 0;
 
   root.innerHTML = `
 <main class="screen songpage" data-song="${esc(song.id)}">
@@ -200,6 +203,13 @@ export const songView: View = (root, ctx) => {
       <button class="iconbtn sm" data-act="bigger" aria-label="Noten größer" title="Noten größer">${ICON_ZOOM_IN}</button>
     </div>
   </div>
+  ${
+    voices.length > 1
+      ? `<div class="voicerow"><span class="vl" id="voice-label">Stimme</span><div class="seg voices" role="group" aria-labelledby="voice-label" style="grid-template-columns:repeat(${voices.length},1fr)">${voices
+          .map((v, k) => `<button data-voice="${k}" aria-pressed="${k === voiceNow}">${esc(v.name)}</button>`)
+          .join("")}</div></div>`
+      : ""
+  }
   <div class="keypanel" id="keypanel" data-testid="key-panel"${keyPanelOpen ? "" : " hidden"}>
     <div class="krow">
       <button class="tstep" data-act="key-down" aria-label="Einen Halbton tiefer"${transpose <= -TRANSPOSE_MAX ? " disabled" : ""}>−</button>
@@ -576,6 +586,20 @@ export const songView: View = (root, ctx) => {
     ctx.go(location.hash);
     window.scrollTo(0, y);
   };
+  // Stimme wechseln: gemerkt je Lied, die Seite zeigt dann die andere Stimme (Tonart und Tempo bleiben)
+  main.querySelectorAll<HTMLButtonElement>("[data-voice]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const k = Number(b.dataset.voice);
+      if (k === voiceNow) return;
+      const p = (ctx.data.songs[original.id] ??= {});
+      if (k) p.voice = k;
+      else delete p.voice;
+      ctx.save();
+      const y = window.scrollY;
+      ctx.go(location.hash);
+      window.scrollTo(0, y);
+    }),
+  );
   main.querySelector('[data-act="key-down"]')!.addEventListener("click", () => setTranspose(transpose - 1));
   main.querySelector('[data-act="key-up"]')!.addEventListener("click", () => setTranspose(transpose + 1));
   main.querySelector('[data-act="oct-down"]')!.addEventListener("click", () => setTranspose(transpose - 12));

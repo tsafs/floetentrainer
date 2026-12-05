@@ -18,7 +18,7 @@ GLYPHS = {"clef": 0xE050, "whole": 0xE0A2, "sharp": 0xE262, "flat": 0xE260,
           "half": 0xE0A3, "black": 0xE0A4, "natural": 0xE261, "dot": 0xE1E7,
           "flag8Up": 0xE240, "flag8Down": 0xE241, "flag16Up": 0xE242, "flag16Down": 0xE243,
           "rest1": 0xE4E3, "rest2": 0xE4E4, "rest4": 0xE4E5, "rest8": 0xE4E6, "rest16": 0xE4E7,
-          "breath": 0xE4CE}
+          "breath": 0xE4CE, "segno": 0xE047}
 GLYPHS.update({f"time{n}": 0xE080 + n for n in range(10)})  # Ziffern der Taktangabe
 GLYPHS.update({f"tuplet{n}": 0xE880 + n for n in range(10)})  # Ziffern der Triolen (ABC-Lieder)
 

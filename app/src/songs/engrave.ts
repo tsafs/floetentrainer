@@ -538,6 +538,39 @@ export function engraveScore(song: Song, opts: { width: number; sp?: number; ban
     }
   });
 
+  // Sprungzeichen: Segno über dem Taktanfang, „Fine“ und „D.C. al Fine“ kursiv über dem Taktende (rechtsbündig)
+  const hasFine = bars.some((b) => b.fine);
+  const jumpText = (j: "dc" | "ds") => (j === "dc" ? "D.C." : "D.S.") + (hasFine ? " al Fine" : "");
+  systems.forEach((sy, k) => {
+    sy.bars.forEach((bl, q) => {
+      const b = bars[bl.index];
+      if (!b.segno && !b.fine && !b.jump) return;
+      // über den Noten des Takts und über einer Klammer 1./2.
+      let topPos = 10.4;
+      for (const ev of b.events) {
+        if (ev.kind !== "note") continue;
+        const p = placed.get(ev.id)!;
+        topPos = Math.max(topPos, -2 * Math.min(p.y - 0.5, p.up ? p.tip : p.y) + 1.8);
+      }
+      const bt = barTop.get(bl.index);
+      if (bt != null) topPos = Math.max(topPos, -2 * bt + 1.4);
+      if (b.volta || b.voltaNumbers) topPos += 3.4;
+      const y = Y(topPos);
+      if (b.segno) {
+        const g = GLYPHS.segno;
+        const x = (q === 0 ? sy.headerEnd : bl.x0) + 0.3;
+        out[k].push(`<g class="segno">${glyph(g, x - g.x0, y)}</g>`);
+        ext(k, y + g.y0, y);
+      }
+      const label = [b.fine ? "Fine" : "", b.jump ? jumpText(b.jump) : ""].filter(Boolean).join(" · ");
+      if (label) {
+        const x1 = q === sy.bars.length - 1 && sy.justified && !sy.courtesy ? W - BAR_W / 2 : bl.x1;
+        out[k].push(`<text class="jmp" x="${r(x1 - 0.2)}" y="${r(y)}" font-size="${r(M.small * 1.05)}">${label}</text>`);
+        ext(k, y - 0.75 * M.small * 1.05, y);
+      }
+    });
+  });
+
   // ---------------------------------------------------------- Höhe: für alle Zeilen gleich (wie im Heft)
   const yTop = Math.min(...top) - 0.6;
   const notBottom = Math.max(1.2, ...bottom);

@@ -101,7 +101,7 @@ test("Fehlerhaftes Stück wird mit Titel, Zeile und Grund gezeigt; das lesbare b
   await expect(errs).toContainText("Die übrigen Stücke lassen sich trotzdem übernehmen.");
   // ein einziges lesbares Stück: ohne Auswahl, gleich übernehmbar
   await expect(page.getByTestId("tune-0")).toContainText("Lesbares Stück");
-  await expect(page.getByTestId("tune-0").locator('input[type="checkbox"]')).toHaveCount(0);
+  await expect(page.getByTestId("tune-0").locator('.pk input[type="checkbox"]')).toHaveCount(0);
   await page.getByRole("button", { name: "Lied übernehmen" }).click();
   await expect(page.getByTestId("msg")).toHaveText("„Lesbares Stück“ ist jetzt in deinem Liederbuch.");
   await expect(row(page, "abc-lesbares-stueck")).toBeVisible();

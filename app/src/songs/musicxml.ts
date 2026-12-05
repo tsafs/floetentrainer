@@ -2,12 +2,16 @@
 // wie Andromr. Die Datei wird in ABC übersetzt und dann vom ABC-Leser (./abc.ts) gelesen: So gelten für
 // beide Formate dieselben Regeln für Notensatz, Vorzeichen, Wiederholungen, Liedtext und Vorspielen.
 //
-// Gelesen wird die erste Stimme (Part) und darin die erste Stimme der ersten Notenzeile – also die Melodie.
+// Jede Stimme wird eine ABC-Stimme (V:1, V:2 …): alle Parts, darin je Notenzeile jede Stimme mit Noten, in
+// dieser Reihenfolge. Die erste ist die Melodie; die übrigen lassen sich auf der Liedseite wählen (z. B. die
+// zweite Flöte eines Duetts). Fehlt eine Stimme in einem Takt oder ist sie dort kürzer, füllen Pausen auf.
 // Übernommen werden: Titel, Komponist, Tonart, Taktart (auch Wechsel), Tempo, Noten und Pausen samt
 // Vorzeichen, Punktierung, Triolen, Halte- und Bindebögen, Atemzeichen, Wiederholungen mit Klammern,
+// Segno, Fine, Da Capo und Dal Segno (als Zeichen oder Text „Fine“, „D.C. al Fine“ …),
 // Zeilenumbrüche und Liedtext (erste Strophe unter den Noten, weitere als Strophen darunter).
-// Weggelassen (und gemeldet): Vorschläge, Akkordtöne unter dem obersten Ton, weitere Stimmen und Parts.
+// Weggelassen (und gemeldet): Vorschläge, Akkordtöne unter dem obersten Ton, Coda-Sprünge.
 
+import { markOfText } from "./abc";
 import { child, kids, parseXml, text, XmlError, type XmlEl } from "./xml";
 
 export interface XmlConversion {
@@ -17,6 +21,10 @@ export interface XmlConversion {
   composer: string;
   /** Weggelassenes, z. B. "Vorschläge (3)" */
   omitted: string[];
+  /** Namen der Stimmen (eine je V: im ABC), mindestens eine */
+  voices: string[];
+  /** Takte (0-basiert), in denen die erste Stimme eine Fermate hat – Hinweis auf ein mögliches „Fine“ */
+  fermatas: number[];
 }
 
 export class MusicXmlError extends Error {}
@@ -113,7 +121,28 @@ interface Measure {
   endingStart: string | null;
   style: string;
   newLine: boolean;
+  /** Länge der Stimme in diesem Takt (Viertel) */
+  len: number;
 }
+
+/** Sprungzeichen eines Takts */
+interface Marks {
+  segno: boolean;
+  fine: boolean;
+  jump: "dc" | "ds" | null;
+}
+
+/** Eine Stimme: Part, Notenzeile, Stimme im Sinne von MusicXML */
+interface VoiceRef {
+  part: number;
+  staff: string;
+  voice: string;
+  /** erste Stelle (Takt, Element) zum Sortieren */
+  at: number;
+}
+
+const MAX_VOICES = 8;
+const EPS = 1e-6;
 
 /** MusicXML-Text (score-partwise) → ABC. Wirft MusicXmlError mit verständlicher Meldung. */
 export function musicXmlToAbc(src: string): XmlConversion {
@@ -131,8 +160,6 @@ export function musicXmlToAbc(src: string): XmlConversion {
 
   const parts = kids(doc, "part");
   if (!parts.length) throw new MusicXmlError("Die Datei enthält keine Noten.");
-  if (parts.length > 1) omit("weitere Stimmen", parts.length - 1);
-  const part = parts[0];
 
   // Titel, Komponist, Texter
   let title = text(doc, "work", "work-title") || text(doc, "movement-title") || "";
@@ -152,309 +179,417 @@ export function musicXmlToAbc(src: string): XmlConversion {
   title = headText(title) || "Ohne Titel";
   composer = headText(composer);
 
-  const measuresEl = kids(part, "measure");
-  if (!measuresEl.length) throw new MusicXmlError("Die Datei enthält keine Takte.");
+  const partMeasures = parts.map((p) => kids(p, "measure"));
+  if (!partMeasures[0].length) throw new MusicXmlError("Die Datei enthält keine Takte.");
+  const nMeasures = Math.max(...partMeasures.map((m) => m.length));
 
-  // Stimme der Melodie: die erste Stimme der ersten Notenzeile
-  let voice: string | null = null;
-  for (const m of measuresEl) {
-    for (const n of kids(m, "note")) {
-      if (child(n, "grace") || child(n, "cue")) continue;
-      if ((text(n, "staff") ?? "1") !== "1") continue;
-      voice = text(n, "voice") ?? "1";
-      break;
-    }
-    if (voice) break;
-  }
-  voice ??= "1";
+  // ---------------------------------------------------------- Stimmen finden
+  const found = new Map<string, VoiceRef>();
+  partMeasures.forEach((ms, pi) =>
+    ms.forEach((m, mi) =>
+      m.children.forEach((n, ni) => {
+        if (n.name !== "note" || child(n, "grace") || child(n, "cue") || child(n, "chord") || !child(n, "pitch")) return;
+        const staff = text(n, "staff") ?? "1";
+        const voice = text(n, "voice") ?? "1";
+        const k = `${pi}|${staff}|${voice}`;
+        if (!found.has(k)) found.set(k, { part: pi, staff, voice, at: mi * 10000 + ni });
+      }),
+    ),
+  );
+  const refs = [...found.values()].sort((a, b) => a.part - b.part || Number(a.staff) - Number(b.staff) || a.at - b.at);
+  // Die Melodie: wie bisher die erste Stimme der ersten Notenzeile des ersten Parts, sonst die erste gefundene
+  if (!refs.length) throw new MusicXmlError("In der ersten Stimme stehen keine Noten.");
+  if (refs.length > MAX_VOICES) omit("weitere Stimmen", refs.length - MAX_VOICES);
+  const voices = refs.slice(0, MAX_VOICES);
 
-  let divisions = 1;
-  let fifths = 0;
-  let mode = "major";
-  let time: string | null = null;
-  let firstTime: string | null = null;
-  let tempo: { beat: string; bpm: number } | null = null;
-  let firstKey: string | null = null;
-  let otherVoices = 0;
-  let otherStaffs = false;
-  const measures: Measure[] = [];
-  let openTuplet: { left: number } | null = null;
-
-  measuresEl.forEach((mEl, mi) => {
-    const m: Measure = { events: [], inline: [], keyFifths: null, repeatStart: false, repeatEnd: false, endingStart: null, style: "regular", newLine: false };
-    const pr = child(mEl, "print");
-    if (mi > 0 && pr && (pr.attrs["new-system"] === "yes" || pr.attrs["new-page"] === "yes")) m.newLine = true;
-    for (const b of kids(mEl, "barline")) {
-      const loc = b.attrs.location ?? "right";
-      const rep = child(b, "repeat");
-      const end = child(b, "ending");
-      if (loc === "left") {
-        if (rep?.attrs.direction === "forward") m.repeatStart = true;
-        if (end && end.attrs.type === "start") m.endingStart = (end.attrs.number ?? "1").replace(/\s+/g, "").replace(/[^0-9,-]/g, "") || "1";
-      } else {
-        if (rep?.attrs.direction === "backward") m.repeatEnd = true;
-        const st = text(b, "bar-style");
-        if (st) m.style = st;
+  // ---------------------------------------------------------- Sprungzeichen je Takt (aus allen Parts)
+  const marks: Marks[] = Array.from({ length: nMeasures }, () => ({ segno: false, fine: false, jump: null }));
+  const setMark = (mi: number, kind: "segno" | "fine" | "dc" | "ds") => {
+    const m = marks[mi];
+    if (kind === "segno") m.segno = true;
+    else if (kind === "fine") m.fine = true;
+    else m.jump ??= kind;
+  };
+  let codas = 0;
+  partMeasures.forEach((ms) =>
+    ms.forEach((mEl, mi) => {
+      const sounds: XmlEl[] = [];
+      for (const el of mEl.children) {
+        if (el.name === "sound") sounds.push(el);
+        if (el.name === "barline") {
+          if (child(el, "segno")) setMark(mi, "segno");
+          if (child(el, "coda")) codas++;
+          sounds.push(...kids(el, "sound"));
+        }
+        if (el.name !== "direction") continue;
+        sounds.push(...kids(el, "sound"));
+        for (const dt of kids(el, "direction-type")) {
+          if (child(dt, "segno")) setMark(mi, "segno");
+          if (child(dt, "coda")) codas++;
+          for (const w of kids(dt, "words")) {
+            const mk = markOfText(w.text);
+            if (mk) setMark(mi, mk);
+            else if (/coda/i.test(w.text)) codas++;
+          }
+        }
       }
-    }
-    for (const el of mEl.children) {
-      if (el.name === "attributes") {
-        const dv = Number(text(el, "divisions"));
-        if (dv > 0) divisions = dv;
-        const k = child(el, "key");
-        if (k && text(k, "fifths") != null) {
-          const f = Number(text(k, "fifths"));
-          const md = text(k, "mode") ?? "major";
-          const field = keyField(f, md);
-          if (firstKey === null) firstKey = field;
-          else if (f !== fifths || md !== mode) {
-            m.inline.push(`K:${field}`);
-            m.keyFifths = f;
-          }
-          fifths = f;
-          mode = md;
+      for (const s of sounds) {
+        if (s.attrs.fine && s.attrs.fine !== "no") setMark(mi, "fine");
+        if (s.attrs.dacapo === "yes") setMark(mi, "dc");
+        if (s.attrs.dalsegno) setMark(mi, "ds");
+        if (s.attrs.segno) setMark(mi, "segno");
+        if (s.attrs.tocoda || s.attrs.coda) codas++;
+      }
+    }),
+  );
+  if (codas) omit("Coda-Sprünge");
+  // Sprünge gelten am Taktende: steht „D.C.“ mit dem Segno zusammen, gehört das Segno an den Anfang
+
+  // ---------------------------------------------------------- eine Stimme lesen
+  let tempo: { beat: string; bpm: number } | null = null;
+  let firstTime: string | null = null;
+
+  const readVoice = (ref: VoiceRef) => {
+    const measuresEl = partMeasures[ref.part];
+    const isMine = (n: XmlEl) => (text(n, "staff") ?? "1") === ref.staff && (text(n, "voice") ?? "1") === ref.voice;
+    let divisions = 1;
+    let fifths = 0;
+    let mode = "major";
+    let time: string | null = null;
+    let vFirstTime: string | null = null;
+    let firstKey: string | null = null;
+    let startFifths: number | null = null;
+    const measures: Measure[] = [];
+    const fermatas: number[] = [];
+    let openTuplet: { left: number } | null = null;
+
+    measuresEl.forEach((mEl, mi) => {
+      const m: Measure = { events: [], inline: [], keyFifths: null, repeatStart: false, repeatEnd: false, endingStart: null, style: "regular", newLine: false, len: 0 };
+      const pr = child(mEl, "print");
+      if (mi > 0 && pr && (pr.attrs["new-system"] === "yes" || pr.attrs["new-page"] === "yes")) m.newLine = true;
+      for (const b of kids(mEl, "barline")) {
+        const loc = b.attrs.location ?? "right";
+        const rep = child(b, "repeat");
+        const end = child(b, "ending");
+        // Wiederholungsbeginn gehört immer an den Taktanfang (Notenerkennung setzt ihn manchmal nach rechts)
+        if (rep?.attrs.direction === "forward") m.repeatStart = true;
+        if (loc === "left") {
+          if (end && end.attrs.type === "start") m.endingStart = (end.attrs.number ?? "1").replace(/\s+/g, "").replace(/[^0-9,-]/g, "") || "1";
+        } else {
+          if (rep?.attrs.direction === "backward") m.repeatEnd = true;
+          const st = text(b, "bar-style");
+          if (st) m.style = st;
         }
-        const t = child(el, "time");
-        if (t) {
-          const beats = text(t, "beats");
-          const type = text(t, "beat-type");
-          let field: string | null = null;
-          if (child(t, "senza-misura")) field = "none";
-          else if (beats && type && /^[\d+]+$/.test(beats)) field = `${beats.split("+").reduce((s, x) => s + Number(x), 0)}/${type}`;
-          if (field) {
-            if (time === null) firstTime = field;
-            else if (field !== time) m.inline.push(`M:${field}`);
-            time = field;
-          }
-        }
-        if (child(el, "staves") && Number(text(el, "staves")) > 1) otherStaffs = true;
-      } else if (el.name === "direction" || el.name === "sound") {
-        const snd = el.name === "sound" ? el : child(el, "sound");
-        const mt = el.name === "direction" ? child(child(el, "direction-type"), "metronome") : undefined;
-        if (!tempo && mt) {
-          const unit = text(mt, "beat-unit");
-          const bpm = Number(text(mt, "per-minute"));
-          const base: Record<string, string> = { whole: "1/1", half: "1/2", quarter: "1/4", eighth: "1/8", "16th": "1/16" };
-          if (unit && base[unit] && bpm > 0) {
-            let beat = base[unit];
-            if (child(mt, "beat-unit-dot")) {
-              const [a, b] = beat.split("/").map(Number);
-              beat = `${a * 3}/${b * 2}`;
+      }
+      const add = (ev: Ev) => {
+        m.events.push(ev);
+        m.len += ev.n / ev.d;
+      };
+      for (const el of mEl.children) {
+        if (el.name === "attributes") {
+          const dv = Number(text(el, "divisions"));
+          if (dv > 0) divisions = dv;
+          const k = child(el, "key");
+          if (k && text(k, "fifths") != null) {
+            const f = Number(text(k, "fifths"));
+            const md = text(k, "mode") ?? "major";
+            const field = keyField(f, md);
+            if (firstKey === null) {
+              firstKey = field;
+              startFifths = f;
+            } else if (f !== fifths || md !== mode) {
+              m.inline.push(`K:${field}`);
+              m.keyFifths = f;
             }
-            tempo = { beat, bpm: Math.round(bpm) };
+            fifths = f;
+            mode = md;
           }
-        }
-        if (!tempo && snd?.attrs.tempo && Number(snd.attrs.tempo) > 0) tempo = { beat: "1/4", bpm: Math.round(Number(snd.attrs.tempo)) };
-      } else if (el.name === "forward") {
-        const v = text(el, "voice");
-        const st = text(el, "staff") ?? "1";
-        if ((v ?? voice) === voice && st === "1") {
-          const dur = Number(text(el, "duration"));
-          if (dur > 0) m.events.push(restEv(dur, divisions));
-        }
-      } else if (el.name === "note") {
-        if (child(el, "grace")) {
-          omit("Vorschläge");
-          continue;
-        }
-        if (child(el, "cue")) continue;
-        const st = text(el, "staff") ?? "1";
-        const v = text(el, "voice") ?? "1";
-        if (st !== "1") continue;
-        if (v !== voice) {
-          if (!child(el, "chord")) otherVoices++;
-          continue;
-        }
-        const isChord = !!child(el, "chord");
-        const p = child(el, "pitch");
-        const prev = m.events[m.events.length - 1];
-        if (isChord) {
-          omit("Akkordtöne");
-          // obersten Ton behalten
-          if (p && prev && !prev.rest) {
-            const step = text(p, "step")!;
-            const oct = Number(text(p, "octave"));
-            const alt = Math.round(Number(text(p, "alter") ?? 0));
-            const mid = (o: number, s: string, a: number) => o * 12 + [0, 2, 4, 5, 7, 9, 11][STEPS.indexOf(s as (typeof STEPS)[number])] + a;
-            if (mid(oct, step, alt) > mid(prev.octave, prev.step, prev.alter)) {
-              prev.step = step;
-              prev.octave = oct;
-              prev.alter = alt;
+          const t = child(el, "time");
+          if (t) {
+            const beats = text(t, "beats");
+            const type = text(t, "beat-type");
+            let field: string | null = null;
+            if (child(t, "senza-misura")) field = "none";
+            else if (beats && type && /^[\d+]+$/.test(beats)) field = `${beats.split("+").reduce((s, x) => s + Number(x), 0)}/${type}`;
+            if (field) {
+              if (time === null) vFirstTime = field;
+              else if (field !== time) m.inline.push(`M:${field}`);
+              time = field;
             }
           }
-          continue;
-        }
-        const dur = Number(text(el, "duration"));
-        if (!(dur > 0)) continue;
-        const tm = child(el, "time-modification");
-        const actual = tm ? Number(text(tm, "actual-notes")) : 0;
-        const normal = tm ? Number(text(tm, "normal-notes")) : 0;
-        let n = dur;
-        let d = divisions;
-        let tuplet: Ev["tuplet"] = null;
-        let inTuplet = false;
-        if (actual > 1 && normal > 0) {
-          // geschriebene Länge = tatsächliche × actual / normal
-          n = dur * actual;
-          d = divisions * normal;
-          inTuplet = true;
-          if (!openTuplet) {
-            const notations = kids(el, "notations");
-            const startEl = notations.flatMap((x) => kids(x, "tuplet")).find((t) => t.attrs.type === "start");
-            // Länge der Gruppe: bis zum tuplet type="stop", sonst actual Noten
-            let count = actual;
-            if (startEl) {
-              count = 0;
-              const sibs = mEl.children.filter((c) => c.name === "note" && !child(c, "chord") && !child(c, "grace") && (text(c, "voice") ?? "1") === voice && (text(c, "staff") ?? "1") === "1");
-              const at = sibs.indexOf(el);
-              for (let k = at; k < sibs.length; k++) {
-                count++;
-                if (kids(sibs[k], "notations").some((x) => kids(x, "tuplet").some((t) => t.attrs.type === "stop"))) break;
+        } else if (el.name === "direction" || el.name === "sound") {
+          const snd = el.name === "sound" ? el : child(el, "sound");
+          const mt = el.name === "direction" ? child(child(el, "direction-type"), "metronome") : undefined;
+          if (!tempo && mt) {
+            const unit = text(mt, "beat-unit");
+            const bpm = Number(text(mt, "per-minute"));
+            const base: Record<string, string> = { whole: "1/1", half: "1/2", quarter: "1/4", eighth: "1/8", "16th": "1/16" };
+            if (unit && base[unit] && bpm > 0) {
+              let beat = base[unit];
+              if (child(mt, "beat-unit-dot")) {
+                const [a, b] = beat.split("/").map(Number);
+                beat = `${a * 3}/${b * 2}`;
+              }
+              tempo = { beat, bpm: Math.round(bpm) };
+            }
+          }
+          if (!tempo && snd?.attrs.tempo && Number(snd.attrs.tempo) > 0) tempo = { beat: "1/4", bpm: Math.round(Number(snd.attrs.tempo)) };
+        } else if (el.name === "forward") {
+          if ((text(el, "voice") ?? ref.voice) === ref.voice && (text(el, "staff") ?? "1") === ref.staff) {
+            const dur = Number(text(el, "duration"));
+            if (dur > 0) add(restEv(dur, divisions));
+          }
+        } else if (el.name === "note") {
+          if (child(el, "cue") || !isMine(el)) continue;
+          if (child(el, "grace")) {
+            omit("Vorschläge");
+            continue;
+          }
+          const isChord = !!child(el, "chord");
+          const p = child(el, "pitch");
+          const prev = m.events[m.events.length - 1];
+          if (isChord) {
+            omit("Akkordtöne");
+            // obersten Ton behalten
+            if (p && prev && !prev.rest) {
+              const step = text(p, "step")!;
+              const oct = Number(text(p, "octave"));
+              const alt = Math.round(Number(text(p, "alter") ?? 0));
+              const mid = (o: number, s: string, a: number) => o * 12 + [0, 2, 4, 5, 7, 9, 11][STEPS.indexOf(s as (typeof STEPS)[number])] + a;
+              if (mid(oct, step, alt) > mid(prev.octave, prev.step, prev.alter)) {
+                prev.step = step;
+                prev.octave = oct;
+                prev.alter = alt;
               }
             }
-            tuplet = { p: actual, q: normal, r: Math.max(1, count) };
-            openTuplet = { left: tuplet.r };
+            continue;
           }
-          if (openTuplet && --openTuplet.left <= 0) openTuplet = null;
-        }
-        const nots = kids(el, "notations");
-        const tieStart = kids(el, "tie").some((t) => t.attrs.type === "start") || nots.some((x) => kids(x, "tied").some((t) => t.attrs.type === "start"));
-        const slurs = nots.flatMap((x) => kids(x, "slur"));
-        const ev: Ev = {
-          rest: !p,
-          step: p ? text(p, "step")! : "C",
-          octave: p ? Number(text(p, "octave")) : 4,
-          alter: p ? Math.round(Number(text(p, "alter") ?? 0)) : 0,
-          n,
-          d,
-          tieStart: !!p && tieStart,
-          slurStart: p ? slurs.filter((s) => s.attrs.type === "start").length : 0,
-          slurStop: p ? slurs.filter((s) => s.attrs.type === "stop").length : 0,
-          tuplet,
-          inTuplet,
-          breath: nots.some((x) => kids(x, "articulations").some((a) => !!child(a, "breath-mark"))),
-          lyrics: new Map(),
-        };
-        if (p) {
-          for (const ly of kids(el, "lyric")) {
-            const num = Number(ly.attrs.number ?? 1) || 1;
-            const txt = kids(ly, "text").map((t) => t.text).join("");
-            const syl = text(ly, "syllabic") ?? "single";
-            if (!txt.trim() && !child(ly, "extend")) continue;
-            ev.lyrics.set(num, { text: txt, hyphenAfter: syl === "begin" || syl === "middle", extend: !!child(ly, "extend") });
+          const dur = Number(text(el, "duration"));
+          if (!(dur > 0)) continue;
+          const tm = child(el, "time-modification");
+          const actual = tm ? Number(text(tm, "actual-notes")) : 0;
+          const normal = tm ? Number(text(tm, "normal-notes")) : 0;
+          let n = dur;
+          let d = divisions;
+          let tuplet: Ev["tuplet"] = null;
+          let inTuplet = false;
+          if (actual > 1 && normal > 0) {
+            // geschriebene Länge = tatsächliche × actual / normal
+            n = dur * actual;
+            d = divisions * normal;
+            inTuplet = true;
+            if (!openTuplet) {
+              const notations = kids(el, "notations");
+              const startEl = notations.flatMap((x) => kids(x, "tuplet")).find((t) => t.attrs.type === "start");
+              // Länge der Gruppe: bis zum tuplet type="stop", sonst actual Noten
+              let count = actual;
+              if (startEl) {
+                count = 0;
+                const sibs = mEl.children.filter((c) => c.name === "note" && !child(c, "chord") && !child(c, "grace") && isMine(c));
+                const at = sibs.indexOf(el);
+                for (let k = at; k < sibs.length; k++) {
+                  count++;
+                  if (kids(sibs[k], "notations").some((x) => kids(x, "tuplet").some((t) => t.attrs.type === "stop"))) break;
+                }
+              }
+              tuplet = { p: actual, q: normal, r: Math.max(1, count) };
+              openTuplet = { left: tuplet.r };
+            }
+            if (openTuplet && --openTuplet.left <= 0) openTuplet = null;
           }
+          const nots = kids(el, "notations");
+          if (nots.some((x) => !!child(x, "fermata")) && !fermatas.includes(mi)) fermatas.push(mi);
+          const tieStart = kids(el, "tie").some((t) => t.attrs.type === "start") || nots.some((x) => kids(x, "tied").some((t) => t.attrs.type === "start"));
+          const slurs = nots.flatMap((x) => kids(x, "slur"));
+          const ev: Ev = {
+            rest: !p,
+            step: p ? text(p, "step")! : "C",
+            octave: p ? Number(text(p, "octave")) : 4,
+            alter: p ? Math.round(Number(text(p, "alter") ?? 0)) : 0,
+            n,
+            d,
+            tieStart: !!p && tieStart,
+            slurStart: p ? slurs.filter((s) => s.attrs.type === "start").length : 0,
+            slurStop: p ? slurs.filter((s) => s.attrs.type === "stop").length : 0,
+            tuplet,
+            inTuplet,
+            breath: nots.some((x) => kids(x, "articulations").some((a) => !!child(a, "breath-mark"))),
+            lyrics: new Map(),
+          };
+          if (p) {
+            for (const ly of kids(el, "lyric")) {
+              const num = Number(ly.attrs.number ?? 1) || 1;
+              const txt = kids(ly, "text").map((t) => t.text).join("");
+              const syl = text(ly, "syllabic") ?? "single";
+              if (!txt.trim() && !child(ly, "extend")) continue;
+              ev.lyrics.set(num, { text: txt, hyphenAfter: syl === "begin" || syl === "middle", extend: !!child(ly, "extend") });
+            }
+          }
+          if (p && (!STEPS.includes(ev.step as (typeof STEPS)[number]) || !Number.isFinite(ev.octave))) throw new MusicXmlError(`Takt ${mi + 1}: Note ohne gültige Tonhöhe.`);
+          // Eine Note in einer Triole zählt mit ihrer tatsächlichen Dauer
+          m.events.push(ev);
+          m.len += dur / divisions;
         }
-        if (p && (!STEPS.includes(ev.step as (typeof STEPS)[number]) || !Number.isFinite(ev.octave))) throw new MusicXmlError(`Takt ${mi + 1}: Note ohne gültige Tonhöhe.`);
-        m.events.push(ev);
       }
-    }
-    measures.push(m);
-  });
-  if (otherVoices) omit("weitere Stimmen", 0);
-  if (otherStaffs) omit("weitere Notenzeilen", 0);
-  if (!measures.some((m) => m.events.some((e) => !e.rest))) throw new MusicXmlError("In der ersten Stimme stehen keine Noten.");
-
-  // ---------------------------------------------------------- ABC schreiben
-  const verses = new Set<number>();
-  for (const m of measures) for (const e of m.events) for (const k of e.lyrics.keys()) verses.add(k);
-  const verseList = [...verses].sort((a, b) => a - b);
-
-  const lines: string[] = [];
-  let line = "";
-  /** Silben je Strophe für die aktuelle Zeile */
-  let words: string[][] = verseList.map(() => []);
-  const extending = new Map<number, boolean>();
-  const flush = () => {
-    if (!line.trim()) return;
-    lines.push(line.trim());
-    // Alle Strophen oder keine: Der ABC-Leser zählt die w:-Zeilen unter einer Notenzeile als 1., 2. … Strophe
-    if (words.some((ws) => ws.some((w) => w !== "*" && w !== "_"))) for (const ws of words) lines.push(`w:${ws.join(" ")}`);
-    line = "";
-    words = verseList.map(() => []);
+      measures.push(m);
+    });
+    firstTime ??= vFirstTime;
+    return { measures, firstKey, startFifths: startFifths ?? 0, firstTime: vFirstTime, fermatas };
   };
 
-  // Tonart am Anfang: erste gefundene
-  const startFifths = (() => {
-    for (const mEl of measuresEl) for (const a of kids(mEl, "attributes")) if (text(a, "key", "fifths") != null) return Number(text(a, "key", "fifths"));
-    return 0;
-  })();
-  let curKey = keyAlters(startFifths);
-  let lastBar = "";
-  const BAR_PER_LINE = 4;
-  let barsInLine = 0;
+  const read = voices.map(readVoice);
 
-  measures.forEach((m, mi) => {
-    if ((m.newLine || barsInLine >= BAR_PER_LINE * 2) && !m.endingStart) {
-      // Zeilenwechsel nur, wo die Datei einen hat (sonst nach 8 Takten, damit Zeilen lesbar bleiben)
-      flush();
-      barsInLine = 0;
-    }
-    // Taktstrich vor dem Takt (Wiederholungsbeginn), Klammer
-    if (m.repeatStart) {
-      if (mi === 0 || !lastBar) line += "|: ";
-      else {
-        // vorigen Strich zum Wiederholungsbeginn machen
-        const trimmed = line.trimEnd();
-        if (trimmed.endsWith(":|")) line = trimmed.slice(0, -2) + ":: ";
-        else if (trimmed.endsWith("|]") || trimmed.endsWith("||")) line = trimmed + " |: ";
-        else if (trimmed.endsWith("|")) line = trimmed.slice(0, -1) + "|: ";
-        else line += "|: ";
+  // Takte auffüllen: fehlt eine Stimme in einem Takt oder ist sie kürzer als die längste, folgen Pausen
+  for (let mi = 0; mi < nMeasures; mi++) {
+    const full = Math.max(0, ...read.map((r) => r.measures[mi]?.len ?? 0));
+    for (const r of read) {
+      const m = r.measures[mi];
+      if (!m) continue;
+      const gap = full - m.len;
+      if (gap > EPS) {
+        // als Bruch mit kleinem Nenner (Viertel × 48 deckt Triolen und Sechzehntel ab)
+        m.events.push(restEv(Math.round(gap * 48), 48));
+        m.len = full;
       }
     }
-    if (m.endingStart) line = line.trimEnd() + `[${m.endingStart} `;
-    for (const f of m.inline) line += `[${f}] `;
-    if (m.keyFifths !== null) curKey = keyAlters(m.keyFifths);
-    const barAcc = new Map<string, number>();
-    for (const e of m.events) {
-      let tok = "";
-      if (e.tuplet) tok += `(${e.tuplet.p}:${e.tuplet.q}:${e.tuplet.r}`;
-      tok += "(".repeat(e.slurStart);
-      if (e.rest) tok += "z";
-      else {
-        const key = `${e.step}${e.octave}`;
-        const cur = barAcc.get(key) ?? curKey[e.step] ?? 0;
-        if (e.alter !== cur) {
-          tok += e.alter === 0 ? "=" : e.alter > 0 ? "^".repeat(Math.min(2, e.alter)) : "_".repeat(Math.min(2, -e.alter));
-          barAcc.set(key, e.alter);
+  }
+
+  // ---------------------------------------------------------- ABC schreiben
+  const writeVoice = (measures: Measure[], startFifths: number): string[] => {
+    const verses = new Set<number>();
+    for (const m of measures) for (const e of m.events) for (const k of e.lyrics.keys()) verses.add(k);
+    const verseList = [...verses].sort((a, b) => a - b);
+
+    const lines: string[] = [];
+    let line = "";
+    /** Silben je Strophe für die aktuelle Zeile */
+    let words: string[][] = verseList.map(() => []);
+    const extending = new Map<number, boolean>();
+    const flush = () => {
+      if (!line.trim()) return;
+      lines.push(line.trim());
+      // Alle Strophen oder keine: Der ABC-Leser zählt die w:-Zeilen unter einer Notenzeile als 1., 2. … Strophe
+      if (words.some((ws) => ws.some((w) => w !== "*" && w !== "_"))) for (const ws of words) lines.push(`w:${ws.join(" ")}`);
+      line = "";
+      words = verseList.map(() => []);
+    };
+
+    let curKey = keyAlters(startFifths);
+    let lastBar = "";
+    const BAR_PER_LINE = 4;
+    let barsInLine = 0;
+
+    measures.forEach((m, mi) => {
+      if ((m.newLine || barsInLine >= BAR_PER_LINE * 2) && !m.endingStart) {
+        // Zeilenwechsel nur, wo die Datei einen hat (sonst nach 8 Takten, damit Zeilen lesbar bleiben)
+        flush();
+        barsInLine = 0;
+      }
+      // Taktstrich vor dem Takt (Wiederholungsbeginn), Klammer
+      if (m.repeatStart) {
+        if (mi === 0 || !lastBar) line += "|: ";
+        else {
+          // vorigen Strich zum Wiederholungsbeginn machen
+          const trimmed = line.trimEnd();
+          if (trimmed.endsWith(":|")) line = trimmed.slice(0, -2) + ":: ";
+          else if (trimmed.endsWith("|]") || trimmed.endsWith("||")) line = trimmed + " |: ";
+          else if (trimmed.endsWith("|")) line = trimmed.slice(0, -1) + "|: ";
+          else line += "|: ";
         }
-        tok += abcPitch(e.step, e.octave);
       }
-      tok += lenStr(e.n, e.d);
-      if (e.tieStart) tok += "-";
-      tok += ")".repeat(e.slurStop);
-      if (e.breath) tok += "!breath!";
-      line += tok + " ";
-      if (!e.rest) {
-        verseList.forEach((v, k) => {
-          const l = e.lyrics.get(v);
-          if (l) {
-            words[k].push(lyricText(l.text) + (l.hyphenAfter ? "-" : ""));
-            extending.set(v, l.extend);
-          } else words[k].push(extending.get(v) ? "_" : "*");
-        });
+      if (m.endingStart) line = line.trimEnd() + `[${m.endingStart} `;
+      for (const f of m.inline) line += `[${f}] `;
+      const mk = marks[mi];
+      if (mk?.segno) line += "!segno! ";
+      if (m.keyFifths !== null) curKey = keyAlters(m.keyFifths);
+      const barAcc = new Map<string, number>();
+      for (const e of m.events) {
+        let tok = "";
+        if (e.tuplet) tok += `(${e.tuplet.p}:${e.tuplet.q}:${e.tuplet.r}`;
+        tok += "(".repeat(e.slurStart);
+        if (e.rest) tok += "z";
+        else {
+          const key = `${e.step}${e.octave}`;
+          const cur = barAcc.get(key) ?? curKey[e.step] ?? 0;
+          if (e.alter !== cur) {
+            tok += e.alter === 0 ? "=" : e.alter > 0 ? "^".repeat(Math.min(2, e.alter)) : "_".repeat(Math.min(2, -e.alter));
+            barAcc.set(key, e.alter);
+          }
+          tok += abcPitch(e.step, e.octave);
+        }
+        tok += lenStr(e.n, e.d);
+        if (e.tieStart) tok += "-";
+        tok += ")".repeat(e.slurStop);
+        if (e.breath) tok += "!breath!";
+        line += tok + " ";
+        if (!e.rest) {
+          verseList.forEach((v, k) => {
+            const l = e.lyrics.get(v);
+            if (l) {
+              words[k].push(lyricText(l.text) + (l.hyphenAfter ? "-" : ""));
+              extending.set(v, l.extend);
+            } else words[k].push(extending.get(v) ? "_" : "*");
+          });
+        }
       }
-    }
-    // Strich am Taktende
-    let bar = "|";
-    if (m.repeatEnd) bar = ":|";
-    else if (m.style === "light-heavy" || m.style === "heavy") bar = "|]";
-    else if (m.style === "light-light") bar = "||";
-    if (mi === measures.length - 1 && bar === "|") bar = "|]";
-    line += bar + " ";
-    lastBar = bar;
-    barsInLine++;
-  });
-  flush();
+      if (mk?.fine) line += "!fine! ";
+      if (mk?.jump) line += mk.jump === "dc" ? "!D.C.! " : "!D.S.! ";
+      // Strich am Taktende
+      let bar = "|";
+      if (m.repeatEnd) bar = ":|";
+      else if (m.style === "light-heavy" || m.style === "heavy") bar = "|]";
+      else if (m.style === "light-light") bar = "||";
+      if (mi === measures.length - 1 && bar === "|") bar = "|]";
+      line += bar + " ";
+      lastBar = bar;
+      barsInLine++;
+    });
+    flush();
+    return lines;
+  };
 
+  const key0 = read[0].firstKey;
   const head = ["X:1", `T:${title}`];
   if (composer) head.push(`C:${composer}`);
   if (lyricist) head.push(`C:Text: ${headText(lyricist)}`);
   head.push(`M:${firstTime ?? "4/4"}`, "L:1/4");
   const q = tempo as { beat: string; bpm: number } | null;
   if (q) head.push(`Q:${q.beat}=${q.bpm}`);
-  head.push(`K:${firstKey ?? "C"}`);
+  head.push(`K:${key0 ?? "C"}`);
+
+  const names = voiceNames(voices, parts, doc);
+  const body: string[] = [];
+  read.forEach((r, k) => {
+    const lines = writeVoice(r.measures, r.startFifths);
+    if (voices.length > 1) {
+      body.push(`V:${k + 1} name="${names[k].replace(/"/g, "'")}"`);
+      // eigene Tonart (z. B. anderer Part): am Anfang der ersten Notenzeile dieser Stimme
+      if (r.firstKey && r.firstKey !== key0 && lines.length) lines[0] = `[K:${r.firstKey}] ${lines[0]}`;
+    }
+    body.push(...lines);
+  });
   const omittedList = [...omitted.entries()].map(([w, k]) => (k > 1 ? `${w} (${k})` : w));
-  return { abc: [...head, ...lines].join("\n") + "\n", title, composer, omitted: omittedList };
+  return { abc: [...head, ...body].join("\n") + "\n", title, composer, omitted: omittedList, voices: names, fermatas: read[0].fermatas };
+}
+
+/** Namen der Stimmen: Partname, wenn es mehrere Parts mit verschiedenen Namen gibt, sonst „1. Stimme“ … */
+function voiceNames(voices: VoiceRef[], parts: XmlEl[], doc: XmlEl): string[] {
+  const partName = (pi: number) => {
+    const id = parts[pi].attrs.id;
+    const sp = kids(child(doc, "part-list"), "score-part").find((x) => x.attrs.id === id);
+    return headText(text(sp, "part-name") ?? "");
+  };
+  const byPart = new Map<number, number>();
+  for (const v of voices) byPart.set(v.part, (byPart.get(v.part) ?? 0) + 1);
+  const pnames = [...byPart.keys()].map(partName);
+  const useParts = byPart.size > 1 && new Set(pnames).size === pnames.length && pnames.every(Boolean);
+  const seen = new Map<number, number>();
+  return voices.map((v, k) => {
+    if (!useParts) return `${k + 1}. Stimme`;
+    const n = (seen.get(v.part) ?? 0) + 1;
+    seen.set(v.part, n);
+    return byPart.get(v.part)! > 1 ? `${partName(v.part)} ${n}` : partName(v.part);
+  });
 }
 
 function restEv(dur: number, divisions: number): Ev {

@@ -811,6 +811,14 @@ svg.acc {
   font-style: italic;
   fill: var(--soft);
 }
+.score .jmp {
+  font-style: italic;
+  text-anchor: end;
+  fill: var(--ink);
+}
+.score .segno {
+  fill: var(--ink);
+}
 .score svg.sys .takt {
   fill: transparent;
   shape-rendering: crispEdges;
@@ -984,6 +992,25 @@ ul.songs li + li {
 }
 .scoretools .zoom {
   display: flex;
+}
+/* Stimme bei mehrstimmigen eigenen Liedern (Duett) */
+.voicerow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.voicerow .vl {
+  font-size: 0.8rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--soft);
+}
+.voicerow .seg {
+  flex: 1;
+  max-width: 360px;
+}
+.voicerow .seg button {
+  min-height: 40px;
 }
 .scorebox {
   -webkit-user-select: none;
@@ -2879,4 +2906,46 @@ ul.tiles {
   .mdot.on {
     transform: none;
   }
+}
+
+/* Fine und Da Capo von Hand (Lied hinzufügen, Lied bearbeiten) */
+.jumps {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0 2px;
+}
+.jumps .jl {
+  font-size: 0.8rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--soft);
+}
+.jumps .jrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+.jumps .jrow > span:first-child {
+  min-width: 3em;
+}
+.jumps select {
+  flex: 1;
+  max-width: 260px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--btn);
+  color: var(--ink);
+  font: inherit;
+}
+.jumps .jchk input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--ink);
+  flex: none;
+}
+.jumps .jchk > span {
+  line-height: 1.3;
 }

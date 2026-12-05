@@ -9,6 +9,34 @@
   "orientation": "any",
   "background_color": "#fbf6ea",
   "theme_color": "#fbf6ea",
+  "share_target": {
+    "action": "/floetentrainer/teilen",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "files": [
+        {
+          "name": "file",
+          "accept": [
+            "application/vnd.recordare.musicxml+xml",
+            "application/vnd.recordare.musicxml",
+            "application/xml",
+            "text/xml",
+            "text/plain",
+            "text/vnd.abc",
+            "application/zip",
+            "application/octet-stream",
+            ".musicxml",
+            ".mxl",
+            ".xml",
+            ".abc"
+          ]
+        }
+      ]
+    }
+  },
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
