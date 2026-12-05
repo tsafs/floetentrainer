@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test, type Page } from "@playwright/test";
 import { FAKE_AUDIO } from "./fake-audio";
+import { menuDo } from "./util";
 
 test.skip(!process.env.SHOTS, "nur auf Wunsch");
 
@@ -95,7 +96,7 @@ for (const size of SIZES) {
       await page.getByTestId("meta").getByRole("button", { name: "Kinderlieder" }).click();
       await shot(page, "e2-einordnen", true);
       await page.goto("./#/lied/xml-test-lied");
-      await page.getByRole("button", { name: "Lied bearbeiten" }).click();
+      await menuDo(page, "edit");
       await shot(page, "e3-aendern", true);
     });
 
@@ -112,7 +113,7 @@ for (const size of SIZES) {
       await page.getByRole("button", { name: "Einen Halbton höher" }).click();
       await shot(page, "k1-tonart");
       await page.goto("./#/lied/xml-test-lied");
-      await page.getByRole("button", { name: "Lied bearbeiten" }).click();
+      await menuDo(page, "edit");
       await page.waitForTimeout(400);
       await shot(page, "e5-bearbeiten", true);
     });

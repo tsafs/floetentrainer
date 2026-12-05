@@ -5,7 +5,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { chartNoteByMidi } from "../../src/music/notes";
 import { audioLog, FAKE_AUDIO } from "./fake-audio";
-import { menuTo, seed } from "./util";
+import { menuAction, menuTo, openMenu, seed } from "./util";
 
 interface Tl {
   tones: { start: number; dur: number; midi: number; ids: number[]; bar: number }[];
@@ -549,10 +549,14 @@ test("Lesemodus quer: schwebender Knopf startet, blendet sich beim Spielen aus u
 
 test("Stern auf der Liedseite merkt den Favoriten; das Lied steht oben, nicht noch einmal unter „zuletzt gespielt“", async ({ page }) => {
   await open(page, "#/lied/o-tannenbaum", { version: 3, app: "floetentrainer", recent: ["tourdion"] });
-  const star = page.locator(".songhead .favbtn");
+  await openMenu(page);
+  const star = menuAction(page, "fav");
   await expect(star).toHaveAttribute("aria-pressed", "false");
   await star.click();
   await expect(star).toHaveAttribute("aria-pressed", "true");
+  // Stern und Haken stehen nicht mehr auf der Seite
+  await expect(page.locator(".songhead .favbtn, .songhead .knownbtn")).toHaveCount(0);
+  await page.keyboard.press("Escape");
   const d = await page.evaluate(() => JSON.parse(localStorage.getItem("floetentrainer")!));
   expect(d.songs["o-tannenbaum"].fav).toBe(true);
   expect(d.recent[0]).toBe("o-tannenbaum");

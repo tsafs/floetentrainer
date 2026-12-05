@@ -1,6 +1,6 @@
 // Liederbuch (Startseite): Favoriten, zuletzt gespielt, Suche, Filter, Sortierung, Stand beim Zurückkommen.
 import { expect, test, type Page } from "@playwright/test";
-import { emptyData, seed, stored } from "./util";
+import { emptyData, menuAction, openMenu, seed, stored } from "./util";
 
 const list = (page: Page) => page.getByTestId("songlist");
 const rowTitles = (page: Page) => list(page).locator("li .st").evaluateAll((els) => els.map((e) => e.firstChild!.textContent!.trim()));
@@ -162,9 +162,11 @@ test("„kann ich“: Doppelhäkchen in der Liste und auf der Liedseite; Filter 
   expect(await rowTitles(page)).not.toContain("Tourdion");
   // auf der Liedseite
   await page.goto("./#/lied/greensleeves");
-  const head = page.locator(".songhead .knownbtn");
+  // im Menü links neben dem ×, vor dem Stern
+  await openMenu(page);
+  const head = menuAction(page, "known");
   await expect(head).toHaveAttribute("aria-pressed", "false");
-  expect((await head.boundingBox())!.x).toBeLessThan((await page.locator(".songhead .favbtn").boundingBox())!.x);
+  expect((await head.boundingBox())!.x).toBeLessThan((await menuAction(page, "fav").boundingBox())!.x);
   await head.click();
   await expect(head).toHaveAttribute("aria-pressed", "true");
   expect((await stored(page)).songs.greensleeves.known).toBe(true);

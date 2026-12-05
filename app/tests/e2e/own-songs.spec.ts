@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { audioLog, FAKE_AUDIO } from "./fake-audio";
-import { emptyData as sampleData, seed, stored } from "./util";
+import { emptyData as sampleData, menuDo, seed, stored } from "./util";
 
 const abcPath = (name: string) => fileURLToPath(new URL(`../unit/abc/${name}`, import.meta.url));
 const abcText = (name: string) => readFileSync(abcPath(name), "utf8");
@@ -194,7 +194,7 @@ test("Vorschau vor dem Übernehmen: Titel ändern (Hinweis bei gleichem Titel), 
 test("Lied bearbeiten: Notentext ändern mit Vorschau; Fehler sperren das Übernehmen; Grundtempo", async ({ page }) => {
   await seed(page, withOwn([greensleeves()]));
   await page.goto("./#/lied/abc-greensleeves");
-  await page.getByRole("button", { name: "Lied bearbeiten" }).click();
+  await menuDo(page, "edit");
   const ta = page.getByTestId("edit-text");
   await expect(ta).toHaveValue(/T:Greensleeves/);
   await expect(page.getByTestId("edit-preview").locator("svg.sys").first()).toBeVisible();
@@ -239,13 +239,14 @@ test("Liedseite eines eigenen Lieds: Vorspielen, Tempo je Lied, Hinweise, Quelle
   // Tempo je Lied gemerkt
   for (let i = 0; i < 6; i++) await page.getByRole("button", { name: "Langsamer", exact: true }).click();
   expect((await stored(page)).songs["abc-greensleeves"].tempo).toBe(70);
-  // Löschen: erst Bestätigung in der Seite, Abbrechen lässt alles, wie es ist
-  await page.getByRole("button", { name: "Lied löschen" }).click();
+  // Löschen (Mülleimer im Menü): erst Bestätigung in der Seite, Abbrechen lässt alles, wie es ist
+  await expect(page.getByRole("button", { name: "Lied löschen" })).toHaveCount(0);
+  await menuDo(page, "delete");
   await expect(page.getByText("„Greensleeves“ wirklich löschen?")).toBeVisible();
   await page.getByRole("button", { name: "Abbrechen" }).click();
   await expect(page.getByText("wirklich löschen?")).toHaveCount(0);
   expect((await stored(page)).ownSongs).toHaveLength(1);
-  await page.getByRole("button", { name: "Lied löschen" }).click();
+  await menuDo(page, "delete");
   await page.getByRole("button", { name: "Ja, löschen" }).click();
   await expect(page.getByTestId("msg")).toHaveText("„Greensleeves“ wurde gelöscht.");
   await expect(row(page, "abc-greensleeves")).toHaveCount(0);
@@ -349,7 +350,7 @@ test("Eigenes Lied: Titel und Einordnung auf der Liedseite ändern", async ({ pa
   await seed(page, withOwn([greensleeves()]));
   await page.goto("./#/lied/abc-greensleeves");
   await expect(page.getByTestId("own-tags")).toHaveText("Noch nicht eingeordnet.");
-  await page.getByRole("button", { name: "Lied bearbeiten" }).click();
+  await menuDo(page, "edit");
   await page.getByTestId("meta-title").fill("Grüne Ärmel");
   await page.getByTestId("meta-composer").fill("Volksweise");
   await page.getByTestId("meta").getByRole("button", { name: "Folk" }).click();

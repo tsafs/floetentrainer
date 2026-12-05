@@ -30,3 +30,18 @@ export async function menuTo(page: Page, entry: string) {
   await menu.getByRole("link", { name: entry, exact: true }).click();
   await expect(menu).toBeHidden();
 }
+
+/** Menü öffnen (ohne einen Eintrag zu wählen) */
+export async function openMenu(page: Page) {
+  await page.getByRole("button", { name: "Menü", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Menü" })).toBeVisible();
+}
+
+/** Aktion der Seite im Menü (links neben dem ×): "known", "fav", "edit", "delete" */
+export const menuAction = (page: Page, id: string) => page.locator(`#menu [data-menu-act="${id}"]`);
+
+/** Menü öffnen und eine Aktion der Seite wählen */
+export async function menuDo(page: Page, id: string) {
+  await openMenu(page);
+  await menuAction(page, id).click();
+}

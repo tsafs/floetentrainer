@@ -381,6 +381,36 @@ svg.acc {
   height: 48px;
   margin-bottom: 6px;
 }
+/* Aktionen der Seite (z. B. Liedseite: Kann ich, Favorit, Bearbeiten, Löschen) links neben dem × */
+.menuacts {
+  position: absolute;
+  top: var(--menu-top);
+  right: calc(var(--menu-right) + 52px);
+  display: flex;
+  gap: 2px;
+}
+.menuacts[hidden] {
+  display: none;
+}
+.iconbtn.menuact {
+  width: 46px;
+  height: 48px;
+  margin: 0;
+  color: var(--soft);
+}
+.iconbtn.menuact.knownbtn,
+.iconbtn.menuact.favbtn {
+  color: var(--ghost);
+}
+.iconbtn.menuact.knownbtn[aria-pressed="true"] {
+  color: var(--ok);
+}
+.iconbtn.menuact.favbtn[aria-pressed="true"] {
+  color: var(--play);
+}
+.iconbtn.menuact.danger {
+  color: var(--err);
+}
 .menu ul {
   list-style: none;
   margin: 0;
