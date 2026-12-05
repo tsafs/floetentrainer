@@ -9,6 +9,7 @@ import { learnView } from "./ui/learn";
 import { exercisesView, scalesView } from "./ui/collections";
 import { settingsView } from "./ui/settings";
 import { toneView } from "./ui/tone";
+import { metronomeView } from "./ui/metronome";
 import { songAddView } from "./ui/own-songs";
 import { songView } from "./ui/songs";
 import { installMenu } from "./ui/menu";
@@ -24,6 +25,7 @@ const ROUTES: Record<string, View> = {
   lernen: learnView, // Töne lernen
   uebungen: exercisesView,
   tonleitern: scalesView,
+  metronom: metronomeView,
   einstellungen: settingsView,
   lied: songView, // #/lied/<Kennung>
   ton: toneView, // #/ton/<Ton>, aus der Grifftabelle mit ?von=griffe

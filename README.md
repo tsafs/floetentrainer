@@ -5,7 +5,7 @@
 - **`heft/`** – Liederheft zum Ausdrucken (A4, schwarz-weiß): Grifftabelle, Noten lesen, erste Übungen,
   Tonleitern und Lieder. Das fertige PDF liegt in `heft/pdf/`.
 - **`app/`** – App „Flötentrainer“: ein Liederbuch zum Ansehen, Vorspielen und Mitspielen der Lieder
-  (Favoriten, Rubriken, Mitlauf im Tempo, Stellen wiederholen, Griffe nachschlagen, eigene Lieder als ABC
+  (Favoriten, Rubriken, Mitlauf im Tempo, Stellen wiederholen, Griffe nachschlagen, Metronom, eigene Lieder als ABC
   oder MusicXML), läuft im Browser und offline: <https://tsafs.github.io/floetentrainer/>
 - **`docs/`** – Übergabe, Notizen, Auftrag und Entscheidungen zur Übungs-App.
 

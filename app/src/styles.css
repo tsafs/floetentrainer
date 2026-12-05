@@ -408,7 +408,7 @@ svg.acc {
     transition: none;
   }
 }
-/* Querformat: zwei Spalten (3 + 3, spaltenweise), damit alles ohne Scrollen passt; Leiste dafür breiter */
+/* Querformat: zwei Spalten (4 + 4, spaltenweise), damit alles ohne Scrollen passt; Leiste dafür breiter */
 @media (orientation: landscape) and (max-height: 520px) {
   .menu {
     width: min(92vw, 440px);
@@ -416,7 +416,7 @@ svg.acc {
   .menu ul {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    grid-template-rows: repeat(3, auto);
+    grid-template-rows: repeat(4, auto);
     grid-auto-flow: column;
     column-gap: 12px;
   }
@@ -2724,4 +2724,159 @@ ul.tiles {
 }
 .learnband .btns.fing button .flute {
   height: min(120px, 18vh);
+}
+
+/* ---------------------------------------------------------------- Metronom (ui/metronome.ts) */
+.metropage .sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.mbeats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0;
+}
+.mdot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.4px solid var(--line);
+  background: var(--btn);
+  transition: background 60ms, border-color 60ms, transform 60ms;
+}
+.mdot.grp {
+  width: 28px;
+  height: 28px;
+  border-color: var(--soft);
+}
+.mdot.one {
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--ink);
+}
+.mdot.on {
+  background: var(--ink);
+  border-color: var(--ink);
+  transform: scale(1.12);
+}
+.mbeats[data-meter="12/8"] {
+  gap: 8px;
+}
+.mbeats[data-meter="12/8"] .mdot {
+  width: 18px;
+  height: 18px;
+}
+.mbeats[data-meter="12/8"] .mdot.grp {
+  width: 22px;
+  height: 22px;
+}
+.mbeats[data-meter="12/8"] .mdot.one {
+  width: 28px;
+  height: 28px;
+}
+.page section.mtempo {
+  justify-items: center;
+  gap: 12px;
+}
+.mbpm {
+  display: grid;
+  justify-items: center;
+  line-height: 1;
+}
+.mbpm output {
+  font-size: 4.2rem;
+  font-variant-numeric: tabular-nums;
+}
+.mbpm small {
+  margin-top: 6px;
+  font-size: 1rem;
+  color: var(--soft);
+}
+.mtrow {
+  width: 100%;
+  max-width: 420px;
+}
+.mtrow .stepper {
+  grid-template-columns: 48px 1fr 48px;
+  gap: 10px;
+}
+.mtrow input[type="range"] {
+  width: 100%;
+  min-height: 44px;
+  accent-color: var(--ink);
+}
+.pill.mtap {
+  min-height: 48px;
+  padding: 4px 20px 5px;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pill.mtap:active {
+  background: var(--neutral-tint);
+}
+.mgrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--btn);
+}
+.mgrid button {
+  display: inline-grid;
+  justify-items: center;
+  min-height: 56px;
+  padding: 6px 4px;
+  line-height: 0.95;
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+  border-left: 1px solid var(--line);
+  border-top: 1px solid var(--line);
+}
+.mgrid button:nth-child(4n + 1) {
+  border-left: none;
+}
+.mgrid button:nth-child(-n + 4) {
+  border-top: none;
+}
+.mgrid sup,
+.mgrid sub {
+  vertical-align: baseline;
+  font-size: inherit;
+}
+.mgrid sub {
+  border-top: 1px solid currentColor;
+  padding: 0 2px;
+}
+.mgrid button[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--paper);
+}
+.mstart {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.mstart svg {
+  width: 12px;
+  height: 13px;
+  fill: currentColor;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mdot {
+    transition: none;
+  }
+  .mdot.on {
+    transform: none;
+  }
 }
