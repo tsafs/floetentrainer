@@ -506,7 +506,24 @@ export const songAddView: View = (root, ctx) => {
  * Kasten „Eigenes Lied“ unter den Noten: wann eingelesen, Weggelassenes, Hinweise, Löschen (mit
  * Bestätigung in der Seite). onDelete wird vor dem Löschen aufgerufen (z. B. Wiedergabe beenden).
  */
-export function mountOwnBox(el: HTMLElement, ctx: Ctx, entry: OwnEntry, onDelete: () => void = () => {}, onChange: () => void = () => {}): void {
+/** Steuerung des Kastens, wenn Bearbeiten und Löschen von außen kommen (Liedseite: aus dem Menü) */
+export interface OwnBoxControl {
+  edit(): void;
+  askDelete(): void;
+}
+
+/**
+ * Kasten zu einem eigenen Lied. Mit buttons = false fehlen die Knöpfe „Lied bearbeiten“ und „Lied löschen“;
+ * beides geht dann über die zurückgegebene Steuerung (auf der Liedseite aus dem Menü).
+ */
+export function mountOwnBox(
+  el: HTMLElement,
+  ctx: Ctx,
+  entry: OwnEntry,
+  onDelete: () => void = () => {},
+  onChange: () => void = () => {},
+  buttons = true,
+): OwnBoxControl {
   let confirm = false;
   let editing: (MetaPick & { title: string; bpm: number; text: string; jumps: JumpSetting }) | null = null;
   /** Notentext beim Öffnen (nur geändert speichern) */
@@ -544,10 +561,14 @@ export function mountOwnBox(el: HTMLElement, ctx: Ctx, entry: OwnEntry, onDelete
           `<p class="note warn" data-testid="edit-error" hidden></p>` +
           `<div class="pv" data-testid="edit-preview" aria-label="Vorschau"></div>` +
           `<div class="btnrow"><button class="big" data-act="edit-ok">Übernehmen</button><button class="big alt" data-act="edit-no">Abbrechen</button></div></div>`
-        : `<button class="big alt" data-act="edit">Lied bearbeiten</button>`) +
+        : buttons
+          ? `<button class="big alt" data-act="edit">Lied bearbeiten</button>`
+          : "") +
       (confirm
         ? `<div class="confirm"><p>„${esc(title)}“ wirklich löschen? Das gemerkte Tempo geht mit verloren.</p><div class="btnrow"><button class="big danger" data-act="del-yes">Ja, löschen</button><button class="big alt" data-act="del-no">Abbrechen</button></div></div>`
-        : `<button class="big alt" data-act="del">Lied löschen</button>`);
+        : buttons
+          ? `<button class="big alt" data-act="del">Lied löschen</button>`
+          : "");
     const on = (act: string, fn: () => void) => el.querySelector(`[data-act="${act}"]`)?.addEventListener("click", fn);
     const ed = el.querySelector<HTMLElement>(".ownedit");
     if (ed && editing) {
@@ -592,22 +613,18 @@ export function mountOwnBox(el: HTMLElement, ctx: Ctx, entry: OwnEntry, onDelete
       });
       refresh();
     }
-    on("edit", () => {
-      let text = o.source;
-      if (o.format === "musicxml") {
-        try {
-          text = musicXmlToAbc(o.source).abc;
-        } catch {
-          text = "";
-        }
-      }
-      text0 = text;
-      const bpm = entry.song ? Math.round(baseTempo(entry.song).bpm) : 100;
-      editing = { title, composer: o.composer, genres: [...o.genres], moods: [...o.moods], bpm, text, jumps:
-          o.fine !== undefined || o.dc !== undefined ? { fine: o.fine ?? null, dc: !!o.dc } : { ...(entry.autoJumps ?? { fine: null, dc: false }) },
-      };
+    on("edit", () => startEdit());
+    on("del", () => askDelete());
+    on("del-no", () => {
+      confirm = false;
       draw();
-      el.querySelector<HTMLElement>(".ownedit")?.scrollIntoView?.({ block: "start" });
+    });
+    on("del-yes", () => {
+      onDelete();
+      removeOwnSong(ctx.data, o.id);
+      ctx.save();
+      setListNote(`„${title}“ wurde gelöscht.`);
+      ctx.go("#/");
     });
     on("edit-no", () => {
       editing = null;
@@ -642,24 +659,43 @@ export function mountOwnBox(el: HTMLElement, ctx: Ctx, entry: OwnEntry, onDelete
       ctx.save();
       onChange();
     });
-    on("del", () => {
-      confirm = true;
-      draw();
-      el.querySelector<HTMLElement>(".confirm")?.scrollIntoView?.({ block: "nearest" });
-    });
-    on("del-no", () => {
-      confirm = false;
-      draw();
-    });
-    on("del-yes", () => {
-      onDelete();
-      removeOwnSong(ctx.data, o.id);
-      ctx.save();
-      setListNote(`„${title}“ wurde gelöscht.`);
-      ctx.go("#/");
-    });
   };
+  function startEdit() {
+    if (editing) {
+      el.querySelector<HTMLElement>(".ownedit")?.scrollIntoView?.({ block: "start" });
+      return;
+    }
+    let text = o.source;
+    if (o.format === "musicxml") {
+      try {
+        text = musicXmlToAbc(o.source).abc;
+      } catch {
+        text = "";
+      }
+    }
+    text0 = text;
+    const bpm = entry.song ? Math.round(baseTempo(entry.song).bpm) : 100;
+    editing = {
+      title,
+      composer: o.composer,
+      genres: [...o.genres],
+      moods: [...o.moods],
+      bpm,
+      text,
+      jumps: o.fine !== undefined || o.dc !== undefined ? { fine: o.fine ?? null, dc: !!o.dc } : { ...(entry.autoJumps ?? { fine: null, dc: false }) },
+    };
+    confirm = false;
+    draw();
+    el.querySelector<HTMLElement>(".ownedit")?.scrollIntoView?.({ block: "start" });
+  }
+  function askDelete() {
+    confirm = true;
+    editing = null;
+    draw();
+    el.querySelector<HTMLElement>(".confirm")?.scrollIntoView?.({ block: "center" });
+  }
   draw();
+  return { edit: startEdit, askDelete };
 }
 
 /** „♩ = 96“ */

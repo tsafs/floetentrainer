@@ -39,7 +39,8 @@ Silben, Atemzeichen, Seitenumbrüche.
    - Wo was liegt: Liederbuch-Startseite `app/src/ui/home.ts` (Favoriten, zuletzt gespielt, Suche, Filter,
      Sortierung, Scrollstand), Merkmale der Heft-Lieder, Filter und Sortierung
      `app/src/songs/catalog.ts`, Liedseite `app/src/ui/songs.ts` (Klang, Einzählen, Mitlauf, Wiederholen,
-     Schneller werden, Griff-Fenster, Lesemodus quer), eigene Lieder `app/src/songs/own.ts` und
+     Schneller werden, Griff-Fenster, Lesemodus quer; „Kann ich“, Favorit, Bearbeiten und Löschen als
+     Symbole im Menü links neben dem ×, `setMenuActions` in `app/src/ui/menu.ts`), eigene Lieder `app/src/songs/own.ts` und
      `app/src/ui/own-songs.ts`, MusicXML `app/src/songs/musicxml.ts` (übersetzt nach ABC, dann `abc.ts`),
      XML-Leser `xml.ts`, .mxl-Entpacken `unzip.ts`. Grifftabelle und Tonseite bleiben.
    - **Datenformat Version 3** (`app/src/store/data.ts`): `settings` (theme, sound, zoom), `songs`

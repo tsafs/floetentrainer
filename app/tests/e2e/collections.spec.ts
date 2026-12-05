@@ -1,6 +1,6 @@
 // Übungen und Tonleitern: eigene Menüpunkte, Filter, Einträge öffnen sich wie Lieder.
 import { expect, test } from "@playwright/test";
-import { emptyData, menuTo, seed, stored } from "./util";
+import { emptyData, menuAction, menuDo, menuTo, openMenu, seed, stored } from "./util";
 
 test("Übungen: nach Bereich und Schwierigkeit filtern, öffnen wie ein Lied, zurück zur Liste", async ({ page }) => {
   await seed(page, emptyData());
@@ -20,7 +20,9 @@ test("Übungen: nach Bereich und Schwierigkeit filtern, öffnen wie ein Lied, zu
   await expect(page.getByTestId("exercise-note")).toContainText("Bruch");
   await expect(page.locator(".score svg.sys").first()).toBeVisible();
   // „kann ich“ auf der Liedseite gilt auch für Übungen
-  await page.locator(".songhead .knownbtn").click();
+  await menuDo(page, "known");
+  await expect(menuAction(page, "known")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Zurück" }).click();
   await expect(page.getByRole("heading", { name: "Übungen", exact: true })).toBeVisible();
   await expect(list.locator("li .knownbtn").first()).toHaveAttribute("aria-pressed", "true");
@@ -67,9 +69,11 @@ test("Übungen und Tonleitern wie das Liederbuch: Favoriten als Kacheln oben, Su
   // Kachel öffnet die Tonleiter, der Stern dort ist an und schaltet zurück
   await favs.locator(".tile a").click();
   await expect(page.locator(".songhead h1")).toHaveText("g-Moll: Tonleiter (harmonisch)");
-  const star = page.locator(".songhead .favbtn");
+  await openMenu(page);
+  const star = menuAction(page, "fav");
   await expect(star).toHaveAttribute("aria-pressed", "true");
   await star.click();
+  await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Zurück" }).click();
   await expect(favs.locator(".tile")).toHaveCount(0);
 
@@ -79,7 +83,8 @@ test("Übungen und Tonleitern wie das Liederbuch: Favoriten als Kacheln oben, Su
   const ex = page.getByTestId("exercise-list");
   await expect(ex.locator("li")).toHaveCount(1);
   await ex.locator("li a").click();
-  await page.locator(".songhead .favbtn").click();
+  await menuDo(page, "fav");
+  await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Zurück" }).click();
   await expect(page.getByTestId("favs").locator(".tile")).toHaveText(["Legato-Bögen mit weiten Sprüngen"]);
   expect((await stored(page)).songs["ub-legato-boegen-mit-weiten-spruengen"]?.fav).toBe(true);

@@ -8,6 +8,10 @@
 // Zurück-Geste von Android das Menü schließt. Schließen auf anderem Weg nimmt diesen Eintrag wieder
 // zurück; wurde ein Eintrag gewählt, geht es erst danach zur neuen Seite – so bleibt der Verlauf sauber
 // und die bisherige Seite räumt wie gewohnt über ihre Aufräumfunktion auf.
+//
+// Aktionen der Seite (setMenuActions): Symbolknöpfe in der Kopfzeile der Leiste links neben dem ×, z. B.
+// auf der Liedseite „Kann ich“, Favorit, Lied bearbeiten, Lied löschen. Schalter (pressed gesetzt) bleiben
+// im offenen Menü und zeigen ihren neuen Stand; die übrigen schließen das Menü und führen dann aus.
 
 import { ICON_MENU, ICON_X } from "./common";
 
@@ -21,6 +25,37 @@ const ENTRIES: { route: string; label: string }[] = [
   { route: "metronom", label: "Metronom" },
   { route: "einstellungen", label: "Einstellungen" },
 ];
+
+/** Aktion der Seite im Menü */
+export interface MenuAction {
+  id: string;
+  /** Aufschrift für Vorlesen und Tooltip; bei Schaltern je Stand */
+  label: string | ((pressed: boolean) => string);
+  icon: string;
+  /** zusätzliche Klasse (z. B. "knownbtn", "favbtn", "danger") */
+  cls?: string;
+  /** Schalter: aktueller Stand */
+  pressed?: boolean;
+  /** Schalter: gibt den neuen Stand zurück */
+  run: () => boolean | void;
+}
+
+let actions: MenuAction[] = [];
+let drawActions: () => void = () => {};
+
+/** Aktionen der Seite setzen; die Rückgabe entfernt sie wieder (für die Aufräumfunktion der Seite). */
+export function setMenuActions(list: MenuAction[]): () => void {
+  actions = list;
+  drawActions();
+  return () => {
+    if (actions === list) {
+      actions = [];
+      drawActions();
+    }
+  };
+}
+
+const labelOf = (a: MenuAction) => (typeof a.label === "function" ? a.label(!!a.pressed) : a.label);
 
 const hashOf = (route: string) => `#/${route}`;
 const currentRoute = () => location.hash.replace(/^#\/?/, "").split("?")[0].split("/")[0];
@@ -56,8 +91,34 @@ export function installMenu(app: HTMLElement): void {
   panel.setAttribute("aria-modal", "true");
   panel.setAttribute("aria-label", "Menü");
   panel.innerHTML =
-    `<div class="menuhead"><button type="button" class="iconbtn menuclose" data-menu-close aria-label="Menü schließen">${ICON_X}</button></div>` +
+    `<div class="menuhead"><div class="menuacts" role="group" aria-label="Aktionen"></div><button type="button" class="iconbtn menuclose" data-menu-close aria-label="Menü schließen">${ICON_X}</button></div>` +
     `<nav aria-label="Seiten"><ul>${ENTRIES.map((e) => `<li><a href="${hashOf(e.route)}" data-route="${e.route}">${e.label}</a></li>`).join("")}</ul></nav>`;
+  const acts = panel.querySelector<HTMLElement>(".menuacts")!;
+  drawActions = () => {
+    acts.innerHTML = actions
+      .map((a) => {
+        const l = labelOf(a);
+        const p = a.pressed === undefined ? "" : ` aria-pressed="${a.pressed}"`;
+        return `<button type="button" class="iconbtn menuact${a.cls ? ` ${a.cls}` : ""}" data-menu-act="${a.id}"${p} aria-label="${l}" title="${l}">${a.icon}</button>`;
+      })
+      .join("");
+    acts.hidden = !actions.length;
+  };
+  drawActions();
+  acts.addEventListener("click", (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>("[data-menu-act]");
+    const a = b && actions.find((x) => x.id === b.dataset.menuAct);
+    if (!a || !b) return;
+    if (a.pressed !== undefined) {
+      a.pressed = !!a.run();
+      b.setAttribute("aria-pressed", String(a.pressed));
+      b.setAttribute("aria-label", labelOf(a));
+      b.title = labelOf(a);
+      return;
+    }
+    close();
+    a.run();
+  });
   // Knopf vor #app: Er steht oben rechts und soll beim Tabben vor dem Seiteninhalt kommen
   app.before(button);
   document.body.append(shade, panel);
