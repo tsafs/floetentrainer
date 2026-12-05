@@ -993,24 +993,18 @@ ul.songs li + li {
 .scoretools .zoom {
   display: flex;
 }
-/* Stimme bei mehrstimmigen eigenen Liedern (Duett) */
-.voicerow {
-  display: flex;
+/* Stimme bei mehrstimmigen eigenen Liedern (Duett): ein Knopf, der weiterschaltet (1. → 2. → beide) */
+.voicebtn {
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
+  margin-right: auto;
+  white-space: nowrap;
 }
-.voicerow .vl {
-  font-size: 0.8rem;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+.voicebtn svg {
+  width: 18px;
+  height: 18px;
   color: var(--soft);
-}
-.voicerow .seg {
-  flex: 1;
-  max-width: 360px;
-}
-.voicerow .seg button {
-  min-height: 40px;
 }
 .scorebox {
   -webkit-user-select: none;
@@ -1021,6 +1015,10 @@ ul.songs li + li {
 }
 .scorebox .score svg.sys + svg.sys {
   margin-top: 4px;
+}
+/* beide Stimmen: Zeilen deutlicher getrennt, damit die Paare zusammengehören */
+.scorebox .score.voices svg.sys + svg.sys {
+  margin-top: 16px;
 }
 /* mitlaufender Balken (src/ui/playhead.ts): Lage nur über transform, ohne Übergänge */
 .scorebox {

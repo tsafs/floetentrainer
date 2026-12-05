@@ -37,6 +37,7 @@ import {
   removeOwnSong,
   titleTaken,
   type ImportResult,
+  sameJumps,
   type JumpSetting,
   type OwnEntry,
 } from "../songs/own";
@@ -167,23 +168,18 @@ function jumpsText(song: Song): string {
  * Fine und Da Capo von Hand (für Dateien ohne, z. B. aus der Notenerkennung, die „Fine“ und „D.C. al Fine“
  * nicht überträgt). Hat das Stück eigene Sprungzeichen, stehen nur diese da.
  */
-function jumpHtml(song: Song, j: JumpSetting, id: string, suggest?: number): string {
+function jumpHtml(song: Song, j: JumpSetting, id: string): string {
   if (hasOwnJumps(song)) return `<p class="note soft" data-testid="jumps-${id}">Sprungzeichen aus den Noten: ${esc(jumpsText(song))}.</p>`;
   const opts = song.bars.map((_, k) => `<option value="${k}"${j.fine === k ? " selected" : ""}>nach Takt ${k + 1}</option>`).join("");
-  const hint =
-    suggest != null && (j.fine !== suggest || !j.dc)
-      ? `<p class="note soft jsug" data-testid="jumps-suggest-${id}">In Takt ${suggest + 1} steht eine Fermate am Abschnittsende – oft steht dort „Fine“ und am Ende „Da Capo al Fine“. <button type="button" class="textbtn" data-act="jump-suggest">So einstellen</button></p>`
-      : "";
   return (
     `<div class="jumps" data-testid="jumps-${id}"><span class="jl">Fine und Da Capo</span>` +
     `<label class="jrow"><span>Fine</span><select data-jump="fine" data-testid="fine-${id}"><option value=""${j.fine == null ? " selected" : ""}>keins</option>${opts}</select></label>` +
     `<label class="jrow jchk"><input type="checkbox" data-jump="dc" data-testid="dc-${id}"${j.dc ? " checked" : ""}><span>Am Ende „Da Capo al Fine“ – noch einmal von vorn bis „Fine“</span></label>` +
-    hint +
     `</div>`
   );
 }
 
-function bindJumps(el: HTMLElement, j: JumpSetting, changed: () => void, suggest?: number): void {
+function bindJumps(el: HTMLElement, j: JumpSetting, changed: () => void): void {
   el.querySelector<HTMLSelectElement>('[data-jump="fine"]')?.addEventListener("change", (e) => {
     const v = (e.target as HTMLSelectElement).value;
     j.fine = v === "" ? null : Number(v);
@@ -191,12 +187,6 @@ function bindJumps(el: HTMLElement, j: JumpSetting, changed: () => void, suggest
   });
   el.querySelector<HTMLInputElement>('[data-jump="dc"]')?.addEventListener("change", (e) => {
     j.dc = (e.target as HTMLInputElement).checked;
-    changed();
-  });
-  el.querySelector('[data-act="jump-suggest"]')?.addEventListener("click", () => {
-    if (suggest == null) return;
-    j.fine = suggest;
-    j.dc = true;
     changed();
   });
 }
@@ -228,7 +218,9 @@ export const songAddView: View = (root, ctx) => {
     meta = { composer: "", genres: [], moods: [] };
     setups = res.tunes.map((t) => {
       const bpm0 = Math.round(baseTempo(t.tune.song).bpm);
-      return { title: t.tune.title, shift: suggestTranspose(t.tune.song), bpm: bpm0, bpm0, jumps: { fine: null, dc: false } };
+      // Fine/D.C. selbst erkannt (Fermate am Abschnittsende): gespielt wird wie im Notenblatt, ohne Auswahl
+      const jumps: JumpSetting = t.suggestFine != null ? { fine: t.suggestFine, dc: true } : { fine: null, dc: false };
+      return { title: t.tune.title, shift: suggestTranspose(t.tune.song), bpm: bpm0, bpm0, jumps };
     });
     chosen = new Set(res.tunes.length === 1 ? [0] : []);
     message = null;
@@ -283,7 +275,7 @@ export const songAddView: View = (root, ctx) => {
       (tune.voices.length > 1
         ? `<p class="note soft" data-testid="voices-${i}">${tune.voices.length === 2 ? "Zwei" : tune.voices.length} Stimmen: ${tune.voices.map((v) => esc(v.name)).join(", ")}. Die Vorschau zeigt die erste; auf der Liedseite kannst du umschalten.</p>`
         : "") +
-      jumpHtml(tune.song, st.jumps, String(i), src!.res.tunes[i].suggestFine) +
+      (hasOwnJumps(song) ? `<p class="note soft" data-testid="jumps-${i}">Gespielt wie im Notenblatt: ${esc(jumpsText(song))}.</p>` : "") +
       `<div class="pv" data-pv="${i}" data-testid="preview-${i}" aria-label="Vorschau"></div>` +
       `<button class="pilltog probe${probe === i ? " on" : ""}" data-act="probe" data-i="${i}" data-testid="probe-${i}">${probe === i ? "Stopp" : "Probe hören"}</button>`
     );
@@ -367,15 +359,6 @@ export const songAddView: View = (root, ctx) => {
   function bindDetail(el: HTMLElement, i: number) {
     const st = setups[i];
     preview(el.querySelector<HTMLElement>(".pv"), songOf(i));
-    bindJumps(
-      el,
-      st.jumps,
-      () => {
-        stopProbe();
-        renderDetail(i);
-      },
-      src!.res.tunes[i].suggestFine,
-    );
     const ti = el.querySelector<HTMLInputElement>("[data-title]")!;
     const dup = el.querySelector<HTMLElement>(`[data-testid="dup-${i}"]`)!;
     ti.addEventListener("input", () => {
@@ -473,7 +456,6 @@ export const songAddView: View = (root, ctx) => {
         meta: {
           title: setups[i].title.slice(0, TITLE_MAX),
           bpm: setups[i].bpm !== setups[i].bpm0 ? setups[i].bpm : undefined,
-          jumps: hasOwnJumps(items[i].tune.song) ? undefined : setups[i].jumps,
           composer: meta.composer.trim() ? composer : "",
           genres: meta.genres,
           moods: meta.moods,
@@ -621,7 +603,9 @@ export function mountOwnBox(el: HTMLElement, ctx: Ctx, entry: OwnEntry, onDelete
       }
       text0 = text;
       const bpm = entry.song ? Math.round(baseTempo(entry.song).bpm) : 100;
-      editing = { title, composer: o.composer, genres: [...o.genres], moods: [...o.moods], bpm, text, jumps: { fine: o.fine ?? null, dc: !!o.dc } };
+      editing = { title, composer: o.composer, genres: [...o.genres], moods: [...o.moods], bpm, text, jumps:
+          o.fine !== undefined || o.dc !== undefined ? { fine: o.fine ?? null, dc: !!o.dc } : { ...(entry.autoJumps ?? { fine: null, dc: false }) },
+      };
       draw();
       el.querySelector<HTMLElement>(".ownedit")?.scrollIntoView?.({ block: "start" });
     });
@@ -647,10 +631,13 @@ export function mountOwnBox(el: HTMLElement, ctx: Ctx, entry: OwnEntry, onDelete
       o.composer = editing.composer.trim().slice(0, COMPOSER_MAX);
       o.genres = editing.genres;
       o.moods = editing.moods;
-      if (editing.jumps.fine != null) o.fine = editing.jumps.fine;
-      else delete o.fine;
-      if (editing.jumps.dc) o.dc = true;
-      else delete o.dc;
+      // wie selbst erkannt: nichts speichern (gilt dann weiter automatisch), sonst die Wahl samt „keins“
+      delete o.fine;
+      delete o.dc;
+      if (o.format !== "musicxml" || !sameJumps(editing.jumps, entry.autoJumps)) {
+        if (editing.jumps.fine != null) o.fine = editing.jumps.fine;
+        if (editing.jumps.fine != null || editing.jumps.dc || entry.autoJumps) o.dc = editing.jumps.dc;
+      }
       editing = null;
       ctx.save();
       onChange();

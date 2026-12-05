@@ -36,6 +36,10 @@ export interface ImportTune {
 
 // ---------------------------------------------------------------- Fine und Da Capo von Hand
 
+/** Gibt es dieselben Sprungzeichen? */
+export const sameJumps = (a: JumpSetting | null | undefined, b: JumpSetting | null | undefined): boolean =>
+  (a?.fine ?? null) === (b?.fine ?? null) && !!a?.dc === !!b?.dc;
+
 /** Von Hand gewählte Sprungzeichen: Fine am Ende von Takt `fine` (0-basiert), Da Capo al Fine am Ende */
 export interface JumpSetting {
   fine: number | null;
@@ -197,6 +201,8 @@ export interface OwnEntry {
   tune: AbcTune | null;
   /** Grund, wenn das Stück sich nicht lesen lässt */
   error: string | null;
+  /** Fine/D.C., die die App selbst erkannt hat (Fermate am Abschnittsende), sonst null */
+  autoJumps?: JumpSetting | null;
 }
 
 /** Gelesene Lieder, nach Quelltext und Einstellungen gemerkt: jedes Stück wird nur einmal gelesen. */
@@ -211,10 +217,12 @@ export function readOwn(o: OwnSong, voice = 0): OwnEntry {
   const opts: ParseOptions = voice > 0 ? { voice } : {};
   let res: AbcResult;
   let xmlOmitted: string[] = [];
+  let fermatas: number[] = [];
   try {
     if (o.format === "musicxml") {
       const conv = musicXmlToAbc(o.source);
       xmlOmitted = conv.omitted;
+      fermatas = conv.fermatas;
       res = parseAbc(conv.abc, opts);
     } else res = parseAbc(o.source, opts);
   } catch (e) {
@@ -229,26 +237,62 @@ export function readOwn(o: OwnSong, voice = 0): OwnEntry {
   withXmlOmitted(tune, xmlOmitted);
   const song = o.shift ? transposeSong(tune.song, o.shift) : structuredClone(tune.song);
   if (o.bpm) song.tempo = { beat: beatUnit(song.time), bpm: o.bpm };
-  if (o.fine != null || o.dc) applyJumps(song, { fine: o.fine ?? null, dc: !!o.dc });
+  // Fine/D.C.: von Hand gesetzt (auch „keins“) oder selbst erkannt – gespielt wird wie im Notenblatt
+  const fine = suggestFine(song, fermatas);
+  const autoJumps: JumpSetting | null = fine != null ? { fine, dc: true } : null;
+  if (o.fine !== undefined || o.dc !== undefined) applyJumps(song, { fine: o.fine ?? null, dc: !!o.dc });
+  else if (autoJumps) applyJumps(song, autoJumps);
   song.id = o.id;
   if (o.title.trim()) song.title = o.title.trim();
   if (o.composer) song.composer = o.composer;
-  return { stored: o, song, tune, error: null };
+  return { stored: o, song, tune, error: null, autoJumps };
 }
 
 /** Alle eigenen Lieder in der gespeicherten Reihenfolge, gelesen. */
 export function ownEntries(data: AppData): OwnEntry[] {
   return data.ownSongs.map((o) => {
-    const voice = data.songs[o.id]?.voice ?? 0;
-    const k = cacheKey(o, voice);
-    let e = cache.get(k);
-    if (!e) {
-      e = readOwn(o, voice);
-      cache.set(k, e);
-    }
+    // alle Stimmen zusammen: oben steht die erste
+    const voice = Math.max(0, data.songs[o.id]?.voice ?? 0);
+    const e = cachedOwn(o, voice);
     // Der Eintrag kann nach dem Einlesen einer Sicherung ein anderes, gleich aussehendes Objekt sein
     return e.stored === o ? e : { ...e, stored: o };
   });
+}
+
+function cachedOwn(o: OwnSong, voice: number): OwnEntry {
+  const k = cacheKey(o, voice);
+  let e = cache.get(k);
+  if (!e) {
+    e = readOwn(o, voice);
+    cache.set(k, e);
+  }
+  return e;
+}
+
+/** Alle Stimmen eines eigenen Lieds (gelesen; Stimmen, die sich nicht lesen lassen, fehlen). */
+export function ownVoiceSongs(entry: OwnEntry): Song[] {
+  const n = entry.tune?.voices.length ?? 0;
+  const out: Song[] = [];
+  for (let v = 0; v < Math.max(1, n); v++) {
+    const s = cachedOwn(entry.stored, v).song;
+    if (s) out.push(s);
+  }
+  return out;
+}
+
+/** Kopie des Lieds, deren Notenkennungen bei base beginnen (damit mehrere Stimmen in einem Notenbild eindeutig sind) */
+export function withIdBase(song: Song, base: number): Song {
+  const out = structuredClone(song);
+  const seen = new Set<object>();
+  const shift = (ev: { id: number; kind: string; syllable?: { extendTo: number | null } | null }) => {
+    if (seen.has(ev)) return;
+    seen.add(ev);
+    ev.id += base;
+    if (ev.syllable?.extendTo != null) ev.syllable.extendTo += base;
+  };
+  for (const b of out.bars) for (const ev of b.events) shift(ev as never);
+  for (const n of out.notes) shift(n as never);
+  return out;
 }
 
 /** Eigenes Lied zu einer Kennung */
@@ -302,8 +346,10 @@ export function addOwnSongs(data: AppData, picks: { item: ImportTune; shift: num
       moods: meta?.moods ?? [],
     };
     if (meta?.bpm) o.bpm = meta.bpm;
-    if (meta?.jumps?.fine != null) o.fine = meta.jumps.fine;
-    if (meta?.jumps?.dc) o.dc = true;
+    if (meta?.jumps) {
+      if (meta.jumps.fine != null) o.fine = meta.jumps.fine;
+      o.dc = meta.jumps.dc;
+    }
     data.ownSongs.push(o);
     added.push(o);
   }

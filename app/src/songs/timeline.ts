@@ -41,6 +41,18 @@ export interface Timeline {
   // Viertel-Auftakt: 1 2 3 1 2, Auftakt auf 3). Jeder countInBeats-te Klick ist eine betonte Eins.
   countInDur: number; // Länge des Einzählens in Vierteln (bis zum Beginn des Zeitplans)
   countInBeats: number; // Zählzeiten je Takt beim Einzählen (z. B. 3/4 → 3, 6/8 → 2)
+  /** weitere Stimmen, die mitklingen (Duett), je Stimme ihre Töne auf derselben Zeitachse */
+  accomp?: Tone[][];
+}
+
+/**
+ * Derselbe Zeitplan mit weiteren Stimmen, die mitklingen: gleiche Takte in gleicher Reihenfolge (die
+ * Stimmen müssen gleich lange Takte haben, siehe sameBars in layout.ts).
+ */
+export function withVoices(tl: Timeline, others: Song[]): Timeline {
+  if (!others.length) return tl;
+  const order = tl.bars.map((b) => b.index);
+  return { ...tl, accomp: others.map((o) => timelineOfBars(o, order).tones) };
 }
 
 const EPS = 1e-6;

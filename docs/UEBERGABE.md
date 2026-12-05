@@ -53,12 +53,18 @@ Silben, Atemzeichen, Seitenumbrüche.
    - Mehrere Stimmen und Sprungzeichen (seit 05.12.2026): `app/src/songs/musicxml.ts` übersetzt jede Stimme
      (alle Parts, je Notenzeile jede Stimme mit Noten) in eine ABC-Stimme `V:1`, `V:2` …; fehlende oder kürzere
      Takte füllen Pausen auf. Der ABC-Leser liest eine gewählte Stimme (`parseAbc(text, { voice })`,
-     `AbcTune.voices`); die Liedseite zeigt bei mehreren Stimmen den Umschalter „Stimme“ (gemerkt in
-     `SongPrefs.voice`). Fine / D.C. / D.S. / Segno: ABC `!fine!`, `!D.C.!`, `!D.S.!`, `S`, Text `"^Fine"`,
+     `AbcTune.voices`); die Liedseite hat bei mehreren Stimmen einen Knopf, der weiterschaltet: 1. Stimme →
+     2. Stimme → Beide Stimmen (gemerkt in `SongPrefs.voice`, `ALL_VOICES` = −1). „Beide“: `layoutVoices` in
+     `layout.ts` setzt alle Stimmen mit gemeinsamen Einsätzen, `engraveVoices` in `engrave.ts` stellt sie je Zeile
+     untereinander in ein SVG (Kennungen der Noten je Stimme ab k · 100 000, `withIdBase`); `withVoices` in
+     `timeline.ts` gibt dem Zeitplan `accomp` mit, der Abspieler spielt die Stimmen mit, die Liedseite markiert
+     deren klingende Noten. Nur bei gleich langen Takten (`sameBars`). Fine / D.C. / D.S. / Segno: ABC `!fine!`, `!D.C.!`, `!D.S.!`, `S`, Text `"^Fine"`,
      `"^D.C. al Fine"`; MusicXML `<sound fine/dacapo/dalsegno/segno>`, `<segno/>` und Text „Fine“, „Da Capo al
      Fine“. Im Modell `Bar.fine`, `Bar.jump`, `Bar.segno`; `playOrder` spielt nach dem Sprung ohne Wiederholungen
-     bis Fine. Andromr überträgt Fine und D.C. nicht: Beim Einlesen und unter „Lied bearbeiten“ lassen sie sich
-     von Hand setzen (`OwnSong.fine`, `OwnSong.dc`), mit Vorschlag aus einer Fermate am Abschnittsende. Coda wird
+     bis Fine. Andromr überträgt Fine und D.C. nicht: Steht genau eine Fermate am Ende eines Abschnitts (nicht am
+     Schluss), setzt die App beim Lesen selbst Fine dort und D.C. al Fine am Ende (`readOwn`, `autoJumps`) – ohne
+     Auswahl beim Einlesen. Korrigieren nur unter „Lied bearbeiten“ (`OwnSong.fine`, `OwnSong.dc`; `dc: false`
+     ohne fine = keine). Coda wird
      weiterhin nur gemeldet. Testdatei: `app/tests/unit/xml/bourlesque-andromr.musicxml`, `app/tests/e2e/duet.spec.ts`.
    - Teilen nach Android (seit 05.12.2026): Die installierte App ist Ziel im Teilen-Menü (`share_target` in
      `app/public/manifest.webmanifest`). Chrome schickt die Datei per POST an `./teilen`, der Service Worker

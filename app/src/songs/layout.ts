@@ -646,3 +646,63 @@ function placeSystem(
     courtesy: ms[j]?.keySw ? { x: x1 + KEY_CHANGE_PAD, sw: ms[j].keySw! } : null,
   };
 }
+
+// ---------------------------------------------------------------- Mehrere Stimmen untereinander
+
+/**
+ * Gemeinsame waagerechte Anordnung für mehrere Stimmen (z. B. Duett), die untereinander stehen: Jeder
+ * Einsatzzeitpunkt eines Takts bekommt in allen Stimmen dieselbe x-Lage, Taktstriche stehen übereinander.
+ * Alle Stimmen müssen dieselben Takte haben (gleiche Zahl und Länge, siehe sameBars). Die Breiten kommen
+ * aus einem gedachten Lied, dessen Ereignisse die Einsätze aller Stimmen sind (Länge bis zum nächsten
+ * Einsatz); Liedtext, Vorzeichen und Punkte werden dabei berücksichtigt. Ergebnis: eine Anordnung je Stimme
+ * (gleiche Zeilen und Takte, eigene Notenlagen und Hälse).
+ */
+export function layoutVoices(songs: Song[], opts: { width: number; sp?: number }): ScoreLayout[] {
+  const EPS = 1e-6;
+  const base = songs[0];
+  let nextId = 1;
+  const merged = base.bars.map((bar, i) => {
+    const all = songs.map((s) => s.bars[i].events);
+    const onsets = [...new Set(all.flat().map((e) => Math.round(e.offset * 1e6) / 1e6))].sort((a, b) => a - b);
+    const len = Math.max(...songs.map((s) => s.bars[i].length));
+    const events: BarEvent[] = onsets.map((o, k) => {
+      const here = all.map((evs) => evs.find((e) => Math.abs(e.offset - o) < EPS)).filter((e): e is BarEvent => !!e);
+      // breiteste Note als Vorlage (Vorzeichen, Punkt, Silbe), sonst irgendein Ereignis
+      const notes = here.filter((e): e is NoteEvent => e.kind === "note");
+      const pick: BarEvent = notes.find((e) => e.syllable) ?? notes.find((e) => e.accidental || e.dots) ?? notes[0] ?? here[0];
+      const q = (onsets[k + 1] ?? len) - o;
+      const ev = { ...pick, id: nextId++, offset: o, q: Math.max(q, 0.125), tuplet: { p: 1, q: 1, start: false, end: false } } as BarEvent;
+      if (ev.kind === "note") {
+        ev.tie = false;
+        ev.slurStart = false;
+        ev.slurEnd = false;
+        if (ev.syllable) ev.syllable = { ...ev.syllable, extendTo: null };
+      }
+      return ev;
+    });
+    return { ...bar, events };
+  });
+  const synth: Song = { ...base, bars: merged, notes: merged.flatMap((b) => b.events.filter((e): e is NoteEvent => e.kind === "note")) };
+  const L = layoutScore(synth, opts);
+  return songs.map((s) => ({
+    ...L,
+    stems: stemsOf(s),
+    systems: L.systems.map((sy) => ({
+      ...sy,
+      bars: sy.bars.map((bl) => {
+        const sb = merged[bl.index];
+        const evs = s.bars[bl.index].events;
+        let xs = evs.map((e) => bl.xs[Math.max(0, sb.events.findIndex((x) => Math.abs(x.offset - e.offset) < EPS))]);
+        // ganze Pause allein im Takt: mittig (wie in placeSystem)
+        if (evs.length === 1 && evs[0].kind === "rest" && evs[0].dur === 1) xs = [(bl.x0 + L_FIX + bl.x1) / 2];
+        return { ...bl, xs };
+      }),
+    })),
+  }));
+}
+
+/** Haben alle Stimmen dieselben Takte (Zahl und Länge)? Nur dann lassen sie sich untereinander setzen. */
+export function sameBars(songs: Song[]): boolean {
+  const a = songs[0].bars;
+  return songs.every((s) => s.bars.length === a.length && s.bars.every((b, i) => Math.abs(b.length - a[i].length) < 1e-6));
+}
