@@ -20,15 +20,15 @@ import { midiNameHtml, nameHtml } from "../music/names";
 import { chartNoteByMidi } from "../music/notes";
 import { heftComposer } from "../songs/catalog";
 import { renderScore, type Score } from "../songs/engrave";
-import { metricsFor } from "../songs/layout";
+import { metricsFor, sameBars } from "../songs/layout";
 import { songById } from "../songs/library";
 import type { NoteEvent, Song } from "../songs/model";
-import { ownEntryById } from "../songs/own";
+import { ownEntryById, ownVoiceSongs, withIdBase } from "../songs/own";
 import { baseTempo, clampPercent, secPerQuarter, TEMPO_MAX, TEMPO_MIN } from "../songs/tempo";
 import { FLUTE_HIGH, FLUTE_LOW } from "../songs/range";
 import { transposeSong, TRANSPOSE_MAX } from "../songs/transpose";
-import { buildTimeline, fromBarTimeline, sectionTimeline, type Timeline } from "../songs/timeline";
-import { isFav, isKnown, markRecent, toggleFav, toggleKnown, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, type Sound } from "../store/data";
+import { buildTimeline, fromBarTimeline, sectionTimeline, withVoices, type Timeline } from "../songs/timeline";
+import { ALL_VOICES, isFav, isKnown, markRecent, toggleFav, toggleKnown, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, type Sound } from "../store/data";
 import { esc, ICON_BACK, ICON_KNOWN, menuSlot, type View } from "./common";
 import { brokenSongPage, mountOwnBox } from "./own-songs";
 import { extraSongById } from "./collections";
@@ -151,6 +151,18 @@ export function keyHint(original: Song, song: Song, t: number): string {
 
 // ---------------------------------------------------------------- Liedseite
 
+/** Notenkennungen der zweiten, dritten … Stimme beginnen bei k · VOICE_IDS */
+const VOICE_IDS = 100_000;
+
+const ICON_VOICES = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 9h18M3 15h18M3 18h18" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>`;
+
+/** Aufschrift des Stimmen-Knopfs */
+function voiceLabel(voices: { name: string }[], v: number): string {
+  if (v === ALL_VOICES) return voices.length === 2 ? "Beide Stimmen" : "Alle Stimmen";
+  const name = voices[v]?.name ?? `${v + 1}. Stimme`;
+  return name;
+}
+
 export const songView: View = (root, ctx) => {
   const id = decodeURIComponent(location.hash.replace(/^#\/?lied\/?/, "").split("?")[0]);
   // Übungen und Tonleitern öffnen sich wie Lieder (zurück zu ihrer Liste, ohne Favorit und „zuletzt gespielt“)
@@ -172,16 +184,22 @@ export const songView: View = (root, ctx) => {
   const transpose = ctx.data.songs[original.id]?.transpose ?? 0;
   const song: Song = transposeSong(original, transpose);
 
-  const noteById = new Map<number, NoteEvent>(song.notes.map((n) => [n.id, n]));
-  const full = buildTimeline(song);
+  // Mehrstimmige eigene Lieder (z. B. Duett): eine Stimme oder alle zusammen untereinander
+  const voices = ownEntry?.tune?.voices ?? [];
+  const allVoices = ownEntry ? ownVoiceSongs(ownEntry) : [];
+  const canTogether = allVoices.length > 1 && allVoices.length === voices.length && sameBars(allVoices);
+  const together = canTogether && ctx.data.songs[original.id]?.voice === ALL_VOICES;
+  const voiceNow = together ? ALL_VOICES : (ownEntry?.tune?.voice ?? 0);
+  /** die übrigen Stimmen unter der ersten (Kennungen der Noten je Stimme ab k · VOICE_IDS) */
+  const others: Song[] = together ? allVoices.slice(1).map((s, k) => withIdBase(transposeSong(s, transpose), (k + 1) * VOICE_IDS)) : [];
+
+  const noteById = new Map<number, NoteEvent>([song, ...others].flatMap((s) => s.notes.map((n) => [n.id, n] as const)));
+  const full = withVoices(buildTimeline(song), others);
   const prefs = ctx.data.songs[song.id] ?? {};
   let percent = clampPercent(prefs.tempo ?? 100);
   let sound: Sound = ctx.data.settings.sound;
   let zoom = ctx.data.settings.zoom;
   const composer = ownEntry ? (song.composer ?? "") : heftComposer(song.id);
-  // Mehrstimmige eigene Lieder (z. B. Duett): Stimme wählen
-  const voices = ownEntry?.tune?.voices ?? [];
-  const voiceNow = ownEntry?.tune?.voice ?? 0;
 
   root.innerHTML = `
 <main class="screen songpage" data-song="${esc(song.id)}">
@@ -198,18 +216,12 @@ export const songView: View = (root, ctx) => {
   ${extra?.note ? `<p class="exnote" data-testid="exercise-note">${esc(extra.note)}</p>` : ""}
   <div class="scoretools">
     <button class="keybtn${transpose ? " moved" : ""}" data-act="key" aria-expanded="${keyPanelOpen}" aria-controls="keypanel" data-testid="key-btn"><span class="kl">Tonart</span> ${esc(song.keyName.replace(/ \(.*\)$/, ""))}</button>
+    ${voices.length > 1 ? `<button class="keybtn voicebtn" data-act="voice" data-testid="voice-btn" aria-label="Stimme: ${esc(voiceLabel(voices, voiceNow))} (tippen zum Wechseln)">${ICON_VOICES}<span>${esc(voiceLabel(voices, voiceNow))}</span></button>` : ""}
     <div class="zoom" role="group" aria-label="Notengröße">
       <button class="iconbtn sm" data-act="smaller" aria-label="Noten kleiner" title="Noten kleiner">${ICON_ZOOM_OUT}</button>
       <button class="iconbtn sm" data-act="bigger" aria-label="Noten größer" title="Noten größer">${ICON_ZOOM_IN}</button>
     </div>
   </div>
-  ${
-    voices.length > 1
-      ? `<div class="voicerow"><span class="vl" id="voice-label">Stimme</span><div class="seg voices" role="group" aria-labelledby="voice-label" style="grid-template-columns:repeat(${voices.length},1fr)">${voices
-          .map((v, k) => `<button data-voice="${k}" aria-pressed="${k === voiceNow}">${esc(v.name)}</button>`)
-          .join("")}</div></div>`
-      : ""
-  }
   <div class="keypanel" id="keypanel" data-testid="key-panel"${keyPanelOpen ? "" : " hidden"}>
     <div class="krow">
       <button class="tstep" data-act="key-down" aria-label="Einen Halbton tiefer"${transpose <= -TRANSPOSE_MAX ? " disabled" : ""}>−</button>
@@ -299,10 +311,11 @@ export const songView: View = (root, ctx) => {
     width = w;
     // Notengröße: Grundgröße nach Breite (quer nach Höhe, da ist Breite genug), mal der gewählten Größe
     const base = landscape() ? Math.min(11, Math.max(8, Math.round(window.innerHeight / 34))) : metricsFor(w).sp;
-    score = renderScore(song, { width: w, sp: (base * zoom) / 100 });
+    score = renderScore(song, { width: w, sp: (base * zoom) / 100, others });
     box.replaceChildren(score.el);
     playhead.attach(box, score);
     for (const i of cur) score.noteEl(i)?.classList.add("cur");
+    for (const i of curAcc) score.noteEl(i)?.classList.add("cur");
     markBars();
     main.dataset.systems = String(score.systems.length);
     hideGrip();
@@ -327,6 +340,17 @@ export const songView: View = (root, ctx) => {
     for (const i of cur) score?.noteEl(i)?.classList.remove("cur");
     cur = ids;
     for (const i of cur) score?.noteEl(i)?.classList.add("cur");
+  };
+  /** mitklingende Stimmen: ihre gerade klingenden Noten auch markieren (q = Stelle in Vierteln, null = keine) */
+  let curAcc: number[] = [];
+  const setAccomp = (tl: Timeline | null, q: number | null) => {
+    const ids: number[] = [];
+    if (tl?.accomp && q != null && q >= 0)
+      for (const list of tl.accomp) for (const t of list) if (t.start <= q + 1e-6 && t.start + t.dur > q + 1e-6) ids.push(...t.ids);
+    if (ids.length === curAcc.length && ids.every((x, i) => x === curAcc[i])) return;
+    for (const i of curAcc) score?.noteEl(i)?.classList.remove("cur");
+    curAcc = ids;
+    for (const i of curAcc) score?.noteEl(i)?.classList.add("cur");
   };
 
   // ------------------------------------------------------------ Anzeige
@@ -420,6 +444,7 @@ export const songView: View = (root, ctx) => {
     followedSys = -1;
     lastPass = 0;
     setCur([]);
+    setAccomp(null, null);
     playhead.hide();
     showCount(null);
     setPlayingUi(false);
@@ -465,7 +490,13 @@ export const songView: View = (root, ctx) => {
     hideGrip();
     // Wiederholen ohne gewählte Stelle: das ganze Lied in Schleife
     const loop = looping;
-    const tl = looping ? (section ? sectionTimeline(song, section.from, section.to) : full) : from == null ? full : fromBarTimeline(song, from);
+    const tl = looping
+      ? section
+        ? withVoices(sectionTimeline(song, section.from, section.to), others)
+        : full
+      : from == null
+        ? full
+        : withVoices(fromBarTimeline(song, from), others);
     playingTl = tl;
     fromBar = looping ? (section?.from ?? null) : from;
     lastPos = null;
@@ -484,7 +515,10 @@ export const songView: View = (root, ctx) => {
       melody: sound === "melody",
       onPosition,
       onFrame: (p) => {
-        if (playingTl === tl) playhead.show(tl, p.quarter);
+        if (playingTl === tl) {
+          playhead.show(tl, p.quarter);
+          if (others.length) setAccomp(tl, p.countIn == null ? p.quarter : null);
+        }
       },
       onEnd: () => {
         if (playingTl === tl) resetUi();
@@ -586,20 +620,19 @@ export const songView: View = (root, ctx) => {
     ctx.go(location.hash);
     window.scrollTo(0, y);
   };
-  // Stimme wechseln: gemerkt je Lied, die Seite zeigt dann die andere Stimme (Tonart und Tempo bleiben)
-  main.querySelectorAll<HTMLButtonElement>("[data-voice]").forEach((b) =>
-    b.addEventListener("click", () => {
-      const k = Number(b.dataset.voice);
-      if (k === voiceNow) return;
-      const p = (ctx.data.songs[original.id] ??= {});
-      if (k) p.voice = k;
-      else delete p.voice;
-      ctx.save();
-      const y = window.scrollY;
-      ctx.go(location.hash);
-      window.scrollTo(0, y);
-    }),
-  );
+  // Stimme wechseln (1. → 2. → … → alle zusammen → 1.): gemerkt je Lied; Tonart und Tempo bleiben
+  main.querySelector('[data-act="voice"]')?.addEventListener("click", () => {
+    const n = voices.length;
+    const k = voiceNow === ALL_VOICES ? 0 : voiceNow + 1 < n ? voiceNow + 1 : canTogether ? ALL_VOICES : 0;
+    if (playingTl) stop();
+    const p = (ctx.data.songs[original.id] ??= {});
+    if (k) p.voice = k;
+    else delete p.voice;
+    ctx.save();
+    const y = window.scrollY;
+    ctx.go(location.hash);
+    window.scrollTo(0, y);
+  });
   main.querySelector('[data-act="key-down"]')!.addEventListener("click", () => setTranspose(transpose - 1));
   main.querySelector('[data-act="key-up"]')!.addEventListener("click", () => setTranspose(transpose + 1));
   main.querySelector('[data-act="oct-down"]')!.addEventListener("click", () => setTranspose(transpose - 12));

@@ -15,8 +15,9 @@ mit Mikrofon. Ziel: Lieder digital sammeln, ansehen, vorspielen lassen und dazu 
   Android), die MusicXML ausgibt; die App liest MusicXML und ABC. Keine Bilder-Ansicht.
   MusicXML wird intern nach ABC übersetzt und vom ABC-Leser gelesen (eine Regel für beide Formate);
   gelesen wird die erste Stimme der ersten Notenzeile, Akkorde → oberster Ton, Vorschläge entfallen.
-  Seit 05.12.2026: alle Stimmen werden gelesen und sind auf der Liedseite umschaltbar (Duette); Fine,
-  Da Capo und Dal Segno werden erkannt bzw. lassen sich beim Einlesen von Hand setzen (siehe UEBERGABE.md).
+  Seit 05.12.2026: alle Stimmen werden gelesen; auf der Liedseite schaltet ein Knopf 1. Stimme → 2. Stimme →
+  Beide Stimmen (untereinander, beide klingen). Fine, Da Capo und Dal Segno werden erkannt und so gespielt;
+  fehlen sie (Andromr), erkennt die App sie an einer Fermate am Abschnittsende (siehe UEBERGABE.md).
 - Lizenz bleibt MIT.
 
 ## Bleibt

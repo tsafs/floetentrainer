@@ -29,7 +29,7 @@
 // gezeichnetes Bild erst etwa ein Bild später auf dem Schirm steht (FRAME_LEAD).
 // AudioContext und Zeitgeber lassen sich für Tests austauschen (PlayerEnv).
 
-import type { Timeline } from "../songs/timeline";
+import type { Timeline, Tone } from "../songs/timeline";
 import { FluteSynth, RELEASE_TAIL, type Click, type Voice } from "./flute-synth";
 
 /** Abstand der Vorausschau-Schleife in ms */
@@ -210,31 +210,41 @@ export function gapSeconds(gap: Gap, durSec: number): number {
   return 0;
 }
 
-/** Ereignisse eines Durchgangs; `wrap`: danach folgt wieder der Anfang (Schleife). */
-function passEvents(tl: Timeline, wrap: boolean): Ev[] {
-  const L = tl.total;
+/** Kennungen der Töne weiterer Stimmen beginnen bei k · ACCOMP_ID */
+const ACCOMP_ID = 1_000_000;
+
+/** Ein- und Ausschalt-Ereignisse einer Tonfolge (Kennungen ab base, fortlaufend) */
+function toneEvents(tones: Tone[], L: number, wrap: boolean, base: number, evs: Ev[]): void {
   const idx: number[] = [];
-  tl.tones.forEach((t, i) => {
+  tones.forEach((t, i) => {
     if (t.start < L - EPS) idx.push(i);
   });
-  const evs: Ev[] = [];
   let legato = false; // der aktuelle Ton schließt gebunden an den vorigen an
   idx.forEach((ti, j) => {
-    const t = tl.tones[ti];
+    const t = tones[ti];
     const end = Math.min(t.start + t.dur, L);
     let next: { start: number; midi: number } | null = null;
-    if (j + 1 < idx.length) next = tl.tones[idx[j + 1]];
-    else if (wrap && idx.length) next = { start: tl.tones[idx[0]].start + L, midi: tl.tones[idx[0]].midi };
+    if (j + 1 < idx.length) next = tones[idx[j + 1]];
+    else if (wrap && idx.length) next = { start: tones[idx[0]].start + L, midi: tones[idx[0]].midi };
     const adjacent = !!next && Math.abs(next.start - end) < EPS;
     // gebunden nur innerhalb des Durchgangs (nicht über die Schleifengrenze) und zu einer anderen Höhe
     const slur = !!t.slurToNext && !t.breathAfter && j + 1 < idx.length && adjacent && next!.midi !== t.midi;
     let gap: Gap = "none";
     if (t.breathAfter) gap = "breath";
     else if (adjacent) gap = "artic"; // abgesetzt (auch Tonwiederholung unter dem Bogen)
-    evs.push({ kind: "on", g: t.start, id: j, midi: t.midi, legato });
-    if (!slur) evs.push({ kind: "off", g: end, id: j, gap });
+    evs.push({ kind: "on", g: t.start, id: base + j, midi: t.midi, legato });
+    if (!slur) evs.push({ kind: "off", g: end, id: base + j, gap });
     legato = slur;
   });
+}
+
+/** Ereignisse eines Durchgangs; `wrap`: danach folgt wieder der Anfang (Schleife). */
+function passEvents(tl: Timeline, wrap: boolean): Ev[] {
+  const evs: Ev[] = [];
+  toneEvents(tl.tones, tl.total, wrap, 0, evs);
+  // weitere Stimmen (Duett): eigene Kennungen, damit Bindungen und Enden nicht durcheinandergeraten
+  tl.accomp?.forEach((tones, k) => toneEvents(tones, tl.total, wrap, (k + 1) * ACCOMP_ID, evs));
+  const L = tl.total;
   tl.bars.forEach((b) => {
     b.beats.forEach((beat, k) => {
       const q = b.start + beat;

@@ -2,9 +2,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { musicXmlToAbc, MusicXmlError } from "../../src/songs/musicxml";
-import { addOwnSongs, looksLikeXml, ownEntryById, readFileImport, readOwn, readTextImport, readXmlImport } from "../../src/songs/own";
+import { addOwnSongs, looksLikeXml, ownEntryById, ownVoiceSongs, readFileImport, readOwn, readTextImport, readXmlImport, withIdBase } from "../../src/songs/own";
+import { layoutVoices, sameBars } from "../../src/songs/layout";
+import { engraveVoices } from "../../src/songs/engrave";
 import { parseXml, XmlError } from "../../src/songs/xml";
-import { playOrder } from "../../src/songs/timeline";
+import { buildTimeline, playOrder, withVoices } from "../../src/songs/timeline";
 import { defaultData, normalizeData } from "../../src/store/data";
 import { backupJson, parseBackup } from "../../src/store/storage";
 
@@ -216,13 +218,15 @@ describe("MusicXML: Stimmen und Sprungzeichen", () => {
     expect(second.song.bars.map((b) => b.length)).toEqual(t.song.bars.map((b) => b.length));
   });
 
-  it("Fine und Da Capo von Hand: Vorschlag aus der Fermate, gespeichert und gespielt", () => {
+  it("Fine und Da Capo: aus der Fermate selbst erkannt und so gespielt, ohne Auswahl", () => {
     const item = readXmlImport(BOURLESQUE).tunes[0];
     expect(item.suggestFine).toBe(4);
     const d = defaultData();
-    const [o] = addOwnSongs(d, [{ item, shift: 0, meta: { jumps: { fine: 4, dc: true } } }]);
-    expect(o).toMatchObject({ fine: 4, dc: true });
+    const [o] = addOwnSongs(d, [{ item, shift: 0 }]);
+    expect(o.fine).toBeUndefined();
+    expect(o.dc).toBeUndefined();
     const e = readOwn(o);
+    expect(e.autoJumps).toEqual({ fine: 4, dc: true });
     expect(e.song!.bars[4].fine).toBe(true);
     expect(e.song!.bars[7].jump).toBe("dc");
     const a = [0, 1, 2, 3, 4];
@@ -231,6 +235,57 @@ describe("MusicXML: Stimmen und Sprungzeichen", () => {
     expect(playOrder(readOwn(o, 1).song!)).toEqual(playOrder(e.song!));
     // Ohne Fermate am Abschnittsende kein Vorschlag
     expect(readXmlImport(score([n("C", 5, 4), n("D", 5, 4)])).tunes[0].suggestFine).toBeUndefined();
+  });
+
+  it("Fine und Da Capo von Hand: abgewählt (dc: false) oder anders gesetzt, auch nach Sicherung", () => {
+    const item = readXmlImport(BOURLESQUE).tunes[0];
+    const d = defaultData();
+    const [o] = addOwnSongs(d, [{ item, shift: 0 }]);
+    o.dc = false;
+    expect(readOwn(o).song!.bars.some((b) => b.fine || b.jump)).toBe(false);
+    const back = normalizeData(JSON.parse(JSON.stringify(d)));
+    expect(back.ownSongs[0].dc).toBe(false);
+    o.dc = true;
+    o.fine = 2;
+    const s = readOwn(o).song!;
+    expect(s.bars.findIndex((b) => b.fine)).toBe(2);
+  });
+
+  it("beide Stimmen: gleich lange Takte, untereinander gesetzt mit gleichen Einsätzen", () => {
+    const d = defaultData();
+    const [o] = addOwnSongs(d, [{ item: readXmlImport(BOURLESQUE).tunes[0], shift: 0 }]);
+    const e = readOwn(o);
+    const songs = ownVoiceSongs(e);
+    expect(songs).toHaveLength(2);
+    expect(sameBars(songs)).toBe(true);
+    const [l1, l2] = layoutVoices(songs, { width: 360 });
+    expect(l2.systems.map((s) => s.bars.map((b) => b.index))).toEqual(l1.systems.map((s) => s.bars.map((b) => b.index)));
+    l1.systems.forEach((sy, k) =>
+      sy.bars.forEach((bl, bi) => {
+        const bl2 = l2.systems[k].bars[bi];
+        expect([bl2.x0, bl2.x1]).toEqual([bl.x0, bl.x1]);
+        expect(bl.xs).toHaveLength(songs[0].bars[bl.index].events.length);
+        expect(bl2.xs).toHaveLength(songs[1].bars[bl.index].events.length);
+        // gleicher Einsatz → gleiche Stelle
+        songs[0].bars[bl.index].events.forEach((ev, q) => {
+          const q2 = songs[1].bars[bl.index].events.findIndex((x) => Math.abs(x.offset - ev.offset) < 1e-6);
+          if (q2 >= 0 && !(songs[1].bars[bl.index].events.length === 1 && songs[1].bars[bl.index].events[0].kind === "rest"))
+            expect(bl2.xs[q2]).toBeCloseTo(bl.xs[q], 6);
+        });
+      }),
+    );
+    const other = withIdBase(songs[1], 100_000);
+    const eng = engraveVoices([songs[0], other], { width: 360 });
+    expect(eng.systems.length).toBe(l1.systems.length);
+    expect(eng.systems[0].svg).toContain('class="voice2"');
+    expect(eng.systems[0].staffBottom).toBeGreaterThan(4);
+    expect(eng.systems[0].svg).toContain('data-id="100001"');
+    // Duett-Zeitplan: die zweite Stimme klingt mit
+    const tl = withVoices(buildTimeline(songs[0]), [other]);
+    expect(tl.accomp).toHaveLength(1);
+    expect(tl.accomp![0].length).toBeGreaterThan(10);
+    expect(tl.accomp![0].every((t) => t.ids.every((i) => i > 100_000))).toBe(true);
+    expect(sameBars([songs[0], { ...songs[1], bars: songs[1].bars.slice(1) }])).toBe(false);
   });
 
   it("Fine, D.C. al Fine und Segno aus Text und <sound>", () => {

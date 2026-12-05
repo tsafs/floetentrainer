@@ -27,6 +27,7 @@ import {
   headGlyph,
   headHalf,
   layoutScore,
+  layoutVoices,
   restGlyph,
   textWidth,
   timeSigWidth,
@@ -96,12 +97,76 @@ export interface EngravedScore {
     unit: number;
     /** oberer Rand des SVG in Zwischenräumen (die unterste Notenlinie liegt bei 0, die oberste bei −4) */
     yTop: number;
+    /** unterer Rand in Zwischenräumen */
+    yBottom: number;
+    /** Inhalt ohne Tipp-Rechtecke (zum Zusammensetzen mehrerer Stimmen) */
+    body: string;
+    /** unterste Notenlinie der untersten Stimme in Zwischenräumen (bei einer Stimme 0) */
+    staffBottom?: number;
   }[];
 }
 
+/** Abstand zwischen den Stimmen einer Zeile (Zwischenräume, von Unterkante zu Oberkante) */
+const VOICE_GAP = 1.2;
+
+/**
+ * Mehrere Stimmen untereinander (Duett): je Zeile ein SVG mit allen Stimmen, Takte und Einsätze senkrecht
+ * übereinander, links eine Klammerlinie über alle Notensysteme, Tipp-Rechtecke über die ganze Höhe.
+ * Kennungen der Noten müssen über alle Stimmen eindeutig sein. Taktnummern und Sprungzeichen stehen nur bei
+ * der obersten Stimme. Das Ergebnis passt zu song = songs[0] (Takte, Lagen für den Abspielbalken).
+ */
+export function engraveVoices(songs: Song[], opts: { width: number; sp?: number }): EngravedScore {
+  const layouts = layoutVoices(songs, opts);
+  const engs = songs.map((s, v) => engraveScore(s, { ...opts, layout: layouts[v], secondary: v > 0 }));
+  const first = engs[0];
+  const sp = first.layout.metrics.sp;
+  const W = first.layout.width;
+  const systems = first.systems.map((s0, k) => {
+    const sy = first.layout.systems[k];
+    let y = s0.yBottom;
+    let staffBottom = 0;
+    let body = s0.body;
+    for (let v = 1; v < engs.length; v++) {
+      const sv = engs[v].systems[k];
+      const dy = y + VOICE_GAP - sv.yTop;
+      body += `<g class="voice2" transform="translate(0 ${r(dy)})">${sv.body}</g>`;
+      staffBottom = dy;
+      y = dy + sv.yBottom;
+    }
+    const yTop = s0.yTop;
+    const h = y - yTop;
+    // Klammerlinie links über alle Notensysteme
+    body += line(0, -4, 0, staffBottom, 0.16, "sl");
+    const hits = sy.bars
+      .map((bl, bi) => {
+        const x0 = bi === 0 ? 0 : bl.x0;
+        const x1 = bi === sy.bars.length - 1 ? W : bl.x1;
+        return `<rect class="takt" data-bar="${bl.index}" x="${r(x0)}" y="${r(yTop)}" width="${r(x1 - x0)}" height="${r(h)}"/>`;
+      })
+      .join("");
+    const vbW = sy.scale < 1 ? W / sy.scale : W;
+    const vbH = sy.scale < 1 ? h / sy.scale : h;
+    const wPx = W * sp;
+    const hPx = h * sp;
+    const a = sy.bars[0].index + 1;
+    const b = sy.bars[sy.bars.length - 1].index + 1;
+    const svg =
+      `<svg class="sys" xmlns="http://www.w3.org/2000/svg" viewBox="0 ${r(yTop)} ${r(vbW)} ${r(vbH)}" ` +
+      `width="${r(wPx)}" height="${r(hPx)}" role="img" aria-label="Takt ${a}${b > a ? `–${b}` : ""}, ${songs.length} Stimmen">` +
+      hits +
+      body +
+      `</svg>`;
+    return { ...s0, svg, height: hPx, body, yBottom: y, staffBottom };
+  });
+  return { layout: first.layout, systems };
+}
+
 /** Notenbild eines Lieds als SVG-Zeichenketten, eine je Zeile. width = verfügbare Breite in CSS-Pixeln. */
-export function engraveScore(song: Song, opts: { width: number; sp?: number; band?: BandOptions }): EngravedScore {
-  const L = layoutScore(song, opts);
+export function engraveScore(
+  song: Song,
+  opts: { width: number; sp?: number; band?: BandOptions; layout?: ScoreLayout; secondary?: boolean },
+): EngravedScore {
+  const L = opts.layout ?? layoutScore(song, opts);
   const { metrics: M, systems, stems } = L;
   const W = L.width;
   const band = opts.band;
@@ -135,7 +200,7 @@ export function engraveScore(song: Song, opts: { width: number; sp?: number; ban
       o.push(keySig(sy.key.signature, sy.keyX));
     }
     if (sy.time) o.push(timeSig(sy.time.num, sy.time.den, sy.timeX + 0.1));
-    if (k > 0) {
+    if (k > 0 && !opts.secondary) {
       const no = sy.bars[0].index + 1;
       o.push(`<text class="bno" x="0.05" y="-4.75" font-size="${r(M.small)}">${no}</text>`);
       ext(k, -4.75 - 0.75 * M.small, 0);
@@ -544,7 +609,7 @@ export function engraveScore(song: Song, opts: { width: number; sp?: number; ban
   systems.forEach((sy, k) => {
     sy.bars.forEach((bl, q) => {
       const b = bars[bl.index];
-      if (!b.segno && !b.fine && !b.jump) return;
+      if (opts.secondary || (!b.segno && !b.fine && !b.jump)) return;
       // über den Noten des Takts und über einer Klammer 1./2.
       let topPos = 10.4;
       for (const ev of b.events) {
@@ -634,7 +699,7 @@ export function engraveScore(song: Song, opts: { width: number; sp?: number; ban
       hits +
       out[k].join("") +
       `</svg>`;
-    return { bars: sy.bars.map((b) => b.index), svg, width: wPx, height: hPx, unit: sp * Math.min(1, sy.scale), yTop };
+    return { bars: sy.bars.map((b) => b.index), svg, width: wPx, height: hPx, unit: sp * Math.min(1, sy.scale), yTop, body: out[k].join(""), yBottom };
   });
   return { layout: L, systems: result };
 }
@@ -679,10 +744,10 @@ export interface Score {
  * aufrufen und das alte Element ersetzen. Ereignisse behandelt die Oberfläche selbst (z. B. Klick auf
  * [data-bar] im Element el).
  */
-export function renderScore(song: Song, opts: { width: number; sp?: number; band?: BandOptions }): Score {
-  const eng = engraveScore(song, opts);
+export function renderScore(song: Song, opts: { width: number; sp?: number; band?: BandOptions; others?: Song[] }): Score {
+  const eng = opts.others?.length ? engraveVoices([song, ...opts.others], opts) : engraveScore(song, opts);
   const el = document.createElement("div");
-  el.className = "score";
+  el.className = opts.others?.length ? "score voices" : "score";
   el.innerHTML = eng.systems.map((s) => s.svg).join("");
   const svgs = [...el.querySelectorAll<SVGSVGElement>("svg.sys")];
   const notes = new Map<number, SVGGElement>();
@@ -714,8 +779,8 @@ export function renderScore(song: Song, opts: { width: number; sp?: number; band
     systemOfBar: (i) => sysOf.get(i) ?? -1,
     barGeom: (i) => geom.get(i),
     staffPx: (k) => {
-      const { unit, yTop } = eng.systems[k];
-      return { top: (-4 - yTop) * unit, bottom: -yTop * unit, unit };
+      const { unit, yTop, staffBottom = 0 } = eng.systems[k];
+      return { top: (-4 - yTop) * unit, bottom: (staffBottom - yTop) * unit, unit };
     },
     sp: eng.layout.metrics.sp,
   };
