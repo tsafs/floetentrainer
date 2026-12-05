@@ -18,6 +18,7 @@ const ENTRIES: { route: string; label: string }[] = [
   { route: "tonleitern", label: "Tonleitern" },
   { route: "lernen", label: "Töne lernen" },
   { route: "griffe", label: "Grifftabelle" },
+  { route: "metronom", label: "Metronom" },
   { route: "einstellungen", label: "Einstellungen" },
 ];
 

@@ -531,6 +531,14 @@ Text abweicht, gilt der Text (z. B. Zahl der Stufen, zwei getrennte Fälligkeits
   andere Schreibweise („auch dis¹“) und das Griffbild, eins zu eins mitlaufend; wie die Tonleiter wischbar, der
   Schlüssel bleibt stehen. Noch nicht freigeschaltete Töne (Lesen-Spur) erscheinen blass. Quer passen alle 25
   ohne Wischen. Tippen öffnet die Tonseite; zurück steht die Tabelle wieder an derselben Stelle.
+- **Metronom** (seit 05.12.2026, `#/metronom`, `app/src/ui/metronome.ts`, Menüeintrag zwischen Grifftabelle
+  und Einstellungen; das Menü quer dafür 4 + 4): oben die Schläge des Takts als Punkte (Eins groß, Beginn
+  weiterer Gruppen mittel, z. B. 6/8 = 3 + 3, 5/4 = 3 + 2, 7/8 = 2 + 2 + 3), der gehörte Schlag leuchtet.
+  Tempo 30–240 Schläge pro Minute in der Zählzeit der Taktart (bei 6/8 Achtel) mit −/+, Schieber oder „Im
+  Takt tippen“, dazu die grobe Bezeichnung (Andante …). Taktarten 2/4, 3/4, 4/4, 5/4, 6/4, 2/2, 3/8, 6/8,
+  7/8, 9/8, 12/8, 3/2. Klicks: Eins 1900 Hz, Gruppenbeginn 1500 Hz, sonst 1250 Hz. Tempo und Taktart lassen
+  sich im Lauf ändern (neue Taktart beginnt mit der Eins). Gemerkt in `AppData.metronome` (ohne
+  Versionssprung). Bildschirm bleibt an, solange es läuft.
 - **Einstellungen:**
   - Sitzungslänge
   - Toleranz und Haltedauer (Abschnitt „Spielen“)

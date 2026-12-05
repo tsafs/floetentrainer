@@ -7,6 +7,7 @@
 
 import { CHART } from "../music/notes";
 import { TEMPO_MAX, TEMPO_MIN } from "../songs/tempo";
+import { clampBpm, DEFAULT_METER, DEFAULT_METRO_BPM, isMeterId } from "../music/metronome";
 
 const CHART_IDS = CHART.map((n) => n.id);
 
@@ -141,6 +142,15 @@ export interface AppData {
    * hat sie noch nichts gewählt.
    */
   learn?: Learn;
+  /** Metronom (Menüpunkt, seit 05.12.2026, ohne Versionssprung): zuletzt gewählte Taktart und Tempo */
+  metronome?: MetronomePrefs;
+}
+
+export interface MetronomePrefs {
+  /** Taktart, z. B. "3/4" (siehe METERS in music/metronome.ts) */
+  meter: string;
+  /** Schläge pro Minute in der Zählzeit der Taktart */
+  bpm: number;
 }
 
 export interface Learn {
@@ -276,6 +286,14 @@ export function normalizeData(raw: unknown): AppData {
     if (isObj(d.learn.streak)) for (const [k, v] of Object.entries(d.learn.streak)) if (CHART_IDS.includes(k) && isNum(v)) streak[k] = Math.max(0, Math.min(99, Math.round(v)));
     out.learn = { known, streak };
     if (d.learn.mode === "griff") out.learn.mode = "griff";
+  }
+  // Metronom: Fehlerhaftes fällt still auf die Standardwerte zurück
+  if (isObj(d.metronome)) {
+    const m = d.metronome;
+    out.metronome = {
+      meter: isMeterId(m.meter) ? m.meter : DEFAULT_METER,
+      bpm: isNum(m.bpm) ? clampBpm(m.bpm) : DEFAULT_METRO_BPM,
+    };
   }
   return out;
 }
