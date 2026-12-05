@@ -565,7 +565,7 @@ export function mountOwnBox(
           ? `<button class="big alt" data-act="edit">Lied bearbeiten</button>`
           : "") +
       (confirm
-        ? `<div class="confirm"><p>„${esc(title)}“ wirklich löschen? Das gemerkte Tempo geht mit verloren.</p><div class="btnrow"><button class="big danger" data-act="del-yes">Ja, löschen</button><button class="big alt" data-act="del-no">Abbrechen</button></div></div>`
+        ? `<div class="confirm"><p>„${esc(title)}“ wirklich löschen?</p><div class="btnrow"><button class="big danger" data-act="del-yes">Ja, löschen</button><button class="big alt" data-act="del-no">Abbrechen</button></div></div>`
         : buttons
           ? `<button class="big alt" data-act="del">Lied löschen</button>`
           : "");
