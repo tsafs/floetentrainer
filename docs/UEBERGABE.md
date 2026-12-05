@@ -50,6 +50,12 @@ Silben, Atemzeichen, Seitenumbrüche.
      Bildschirmfotos `SHOTS=1 npx playwright test shots` (optional `SCHEME=dark`) nach `app/shots/`.
    - Notenerkennung von Fotos baut die App bewusst nicht selbst: Die Nutzerin nimmt dafür eine freie App
      (Andromr, Android, nutzt homr) und übernimmt das Ergebnis als MusicXML.
+   - Teilen nach Android (seit 05.12.2026): Die installierte App ist Ziel im Teilen-Menü (`share_target` in
+     `app/public/manifest.webmanifest`). Chrome schickt die Datei per POST an `./teilen`, der Service Worker
+     (`app/scripts/sw-plugin.ts`) legt sie im Cache `ft-share` ab und öffnet `#/lied-hinzufuegen?geteilt=1`,
+     das sie über `app/src/store/shared.ts` abholt und gleich einliest. Geht nur in der installierten App
+     (Chrome: „App installieren“); nach einer Änderung am Manifest übernimmt Android sie mit Verzögerung oder
+     nach Neuinstallation. Test: `app/tests/e2e/share.spec.ts`.
    - Offen: weitere gemeinfreie Grundlieder (z. B. „Happy Birthday“, seit 2017 frei) für leere Rubriken
      wie „Feste & Geburtstag“; MIDI-Import, falls gewünscht; Rückmeldung am Gerät zu Mitlauf, Griff-Fenster
      und Lesemodus.

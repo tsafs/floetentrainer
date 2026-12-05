@@ -24,6 +24,7 @@ import { beatMarkSvg, keyHint, rangeText } from "./songs";
 import { GENRE_LABEL, MOOD_LABEL } from "../songs/catalog";
 import { dayKey } from "../store/dates";
 import type { Song } from "../songs/model";
+import { sharedRequested, takeShared } from "../store/shared";
 import { addOwnSongs, kb, LARGE_INPUT, ownSize, readFileImport, readTextImport, removeOwnSong, titleTaken, type ImportResult, type OwnEntry } from "../songs/own";
 import { FLUTE_HIGH, FLUTE_LOW, type OutsideNote } from "../songs/range";
 import { esc, ICON_BACK, menuSlot, plural, type Ctx, type View } from "./common";
@@ -196,6 +197,7 @@ export const songAddView: View = (root, ctx) => {
       <textarea rows="7" spellcheck="false" autocapitalize="off" autocomplete="off" data-testid="abc-text" placeholder="X:1&#10;T:Titel&#10;M:3/4&#10;L:1/4&#10;K:G&#10;G A B | c2 B | A3 |]">${esc(pasted)}</textarea>
     </label>
     <button class="big" data-act="read"${pasted.trim() ? "" : " disabled"}>Noten lesen</button>
+    ${message ? `<p class="msg err" data-testid="msg">${esc(message)}</p>` : ""}
   </section>`;
 
   /** Einstellungen und Vorschau eines gewählten Stücks */
@@ -416,7 +418,23 @@ export const songAddView: View = (root, ctx) => {
   }
 
   render();
-  return () => stopProbe();
+  // Aus einer anderen App geteilt (Android, src/store/shared.ts): gleich einlesen
+  let gone = false;
+  if (sharedRequested()) {
+    history.replaceState(history.state, "", "#/lied-hinzufuegen");
+    void takeShared().then(async (sh) => {
+      if (gone) return;
+      if (!sh) {
+        message = "Die geteilte Datei ist nicht angekommen. Wähle sie bitte über „Datei wählen“.";
+        render();
+      } else if (sh.kind === "file") load(sh.name, await readFileImport(sh.bytes));
+      else load(null, readTextImport(sh.text));
+    });
+  }
+  return () => {
+    gone = true;
+    stopProbe();
+  };
 };
 
 // ---------------------------------------------------------------- Kasten auf der Liedseite

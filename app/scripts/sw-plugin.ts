@@ -33,8 +33,30 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("message", (e) => {
   if (e.data === "skipWaiting") self.skipWaiting();
 });
+// Geteilte Datei (Web Share Target, src/store/shared.ts): im Cache "ft-share" ablegen, dann zur Seite
+// „Lied hinzufügen“, die sie dort abholt
+async function receiveShare(req) {
+  try {
+    const form = await req.formData();
+    const file = form.getAll("file").find((f) => f && typeof f === "object" && f.size > 0);
+    const text = [form.get("text"), form.get("title")].find((t) => typeof t === "string" && t.trim());
+    const cache = await caches.open("ft-share");
+    if (file) {
+      await cache.put("./geteilt", new Response(file, { headers: { "x-kind": "file", "x-name": encodeURIComponent(file.name || "") } }));
+    } else if (text) {
+      await cache.put("./geteilt", new Response(text, { headers: { "x-kind": "text" } }));
+    }
+  } catch {
+    /* dann zeigt die Seite einen Hinweis */
+  }
+  return Response.redirect("./#/lied-hinzufuegen?geteilt=1", 303);
+}
 self.addEventListener("fetch", (e) => {
   const req = e.request;
+  if (req.method === "POST" && new URL(req.url).pathname.endsWith("/teilen")) {
+    e.respondWith(receiveShare(req));
+    return;
+  }
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
   if (req.mode === "navigate") {
     e.respondWith(caches.match("./index.html", { ignoreSearch: true, ignoreVary: true }).then((r) => r || fetch(req)));
