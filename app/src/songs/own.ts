@@ -5,7 +5,7 @@
 // später nicht mehr lesen lässt, bleibt gespeichert und erscheint in der Liste mit Hinweis.
 
 import { uniqueId, type AppData, type Genre, type Mood, type OwnFormat, type OwnSong } from "../store/data";
-import { fileHeadFields, parseAbc, type AbcProblem, type AbcResult, type AbcTune } from "./abc";
+import { fileHeadFields, parseAbc, type AbcProblem, type AbcResult, type AbcTune, type ParseOptions } from "./abc";
 import { MusicXmlError, musicXmlToAbc } from "./musicxml";
 import { isZip, mxlText, ZipError } from "./unzip";
 import { SONGS } from "./library";
@@ -30,6 +30,40 @@ export interface ImportTune {
   source: string;
   /** Stelle unter den lesbaren Stücken von abc (0, wenn das Herauslösen geklappt hat) */
   index: number;
+  /** Vorschlag für „Fine“ (Takt, 0-basiert) aus einer Fermate, wenn die Datei keine Sprungzeichen hat */
+  suggestFine?: number;
+}
+
+// ---------------------------------------------------------------- Fine und Da Capo von Hand
+
+/** Von Hand gewählte Sprungzeichen: Fine am Ende von Takt `fine` (0-basiert), Da Capo al Fine am Ende */
+export interface JumpSetting {
+  fine: number | null;
+  dc: boolean;
+}
+
+/** Hat das Stück selbst Sprungzeichen (Fine, D.C., D.S., Segno)? Dann gelten nur diese. */
+export function hasOwnJumps(song: Song): boolean {
+  return song.bars.some((b) => b.fine || b.jump || b.segno);
+}
+
+/** Sprungzeichen von Hand anwenden (verändert song; nur, wenn das Stück selbst keine hat) */
+export function applyJumps(song: Song, j: JumpSetting): void {
+  if (hasOwnJumps(song) || !song.bars.length) return;
+  if (j.fine != null && j.fine < song.bars.length) song.bars[j.fine].fine = true;
+  if (j.dc) song.bars[song.bars.length - 1].jump = "dc";
+}
+
+/**
+ * Vorschlag für „Fine“: genau ein Takt mit Fermate am Ende eines Abschnitts (Wiederholung, Doppel- oder
+ * Schlussstrich), nicht der letzte – so steht es oft bei Stücken mit „Da Capo al Fine“.
+ */
+export function suggestFine(song: Song, fermatas: number[]): number | undefined {
+  if (hasOwnJumps(song)) return undefined;
+  const bars = song.bars;
+  const ends = (i: number) => bars[i] && (bars[i].barline === "repeatEnd" || bars[i].barline === "final" || !!bars[i].double);
+  const hits = fermatas.filter((i) => i < bars.length - 1 && ends(i));
+  return hits.length === 1 && ends(bars.length - 1) ? hits[0] : undefined;
 }
 
 export interface ImportResult {
@@ -72,17 +106,20 @@ export function looksLikeXml(text: string): boolean {
 }
 
 /** MusicXML-Text lesen: ein Stück (bzw. eine verständliche Fehlermeldung). */
-export function readXmlImport(text: string): ImportResult {
+export function readXmlImport(text: string, opts: ParseOptions = {}): ImportResult {
   if (text.length > MAX_INPUT) return readImport(text);
   try {
     const conv = musicXmlToAbc(text);
-    const res = parseAbc(conv.abc);
+    const res = parseAbc(conv.abc, opts);
     if (!res.tunes.length) {
       const e = res.errors[0];
       return { tunes: [], errors: [{ number: null, title: conv.title, line: 0, message: e ? `Die Noten lassen sich nicht übernehmen: ${e.message.replace(/^Zeile \d+: /, "")}` : "Die Noten lassen sich nicht übernehmen." }], size: text.length };
     }
     const tune = withXmlOmitted(res.tunes[0], conv.omitted);
-    return { tunes: [{ tune, format: "musicxml", source: text, index: 0 }], errors: [], size: text.length };
+    const item: ImportTune = { tune, format: "musicxml", source: text, index: 0 };
+    const fine = suggestFine(tune.song, conv.fermatas);
+    if (fine != null) item.suggestFine = fine;
+    return { tunes: [item], errors: [], size: text.length };
   } catch (e) {
     const msg = e instanceof MusicXmlError ? e.message : "Die Datei lässt sich nicht lesen.";
     return { tunes: [], errors: [{ number: null, title: "", line: 0, message: msg }], size: text.length };
@@ -165,20 +202,21 @@ export interface OwnEntry {
 /** Gelesene Lieder, nach Quelltext und Einstellungen gemerkt: jedes Stück wird nur einmal gelesen. */
 const cache = new Map<string, OwnEntry>();
 
-function cacheKey(o: OwnSong): string {
-  return `${o.id}\u0000${o.format}\u0000${o.shift}\u0000${o.bpm}\u0000${o.number}\u0000${o.index}\u0000${o.title}\u0000${o.composer}\u0000${o.source}`;
+function cacheKey(o: OwnSong, voice: number): string {
+  return `${voice}\u0000${o.fine}\u0000${o.dc}\u0000${o.id}\u0000${o.format}\u0000${o.shift}\u0000${o.bpm}\u0000${o.number}\u0000${o.index}\u0000${o.title}\u0000${o.composer}\u0000${o.source}`;
 }
 
-/** Liest ein gespeichertes Lied (ohne Zwischenspeicher). */
-export function readOwn(o: OwnSong): OwnEntry {
+/** Liest ein gespeichertes Lied (ohne Zwischenspeicher); voice = Stimme bei mehrstimmigen Stücken (0 = erste). */
+export function readOwn(o: OwnSong, voice = 0): OwnEntry {
+  const opts: ParseOptions = voice > 0 ? { voice } : {};
   let res: AbcResult;
   let xmlOmitted: string[] = [];
   try {
     if (o.format === "musicxml") {
       const conv = musicXmlToAbc(o.source);
       xmlOmitted = conv.omitted;
-      res = parseAbc(conv.abc);
-    } else res = parseAbc(o.source);
+      res = parseAbc(conv.abc, opts);
+    } else res = parseAbc(o.source, opts);
   } catch (e) {
     return { stored: o, song: null, tune: null, error: e instanceof MusicXmlError ? e.message : "Der Leser ist an diesem Stück gescheitert." };
   }
@@ -191,6 +229,7 @@ export function readOwn(o: OwnSong): OwnEntry {
   withXmlOmitted(tune, xmlOmitted);
   const song = o.shift ? transposeSong(tune.song, o.shift) : structuredClone(tune.song);
   if (o.bpm) song.tempo = { beat: beatUnit(song.time), bpm: o.bpm };
+  if (o.fine != null || o.dc) applyJumps(song, { fine: o.fine ?? null, dc: !!o.dc });
   song.id = o.id;
   if (o.title.trim()) song.title = o.title.trim();
   if (o.composer) song.composer = o.composer;
@@ -200,10 +239,11 @@ export function readOwn(o: OwnSong): OwnEntry {
 /** Alle eigenen Lieder in der gespeicherten Reihenfolge, gelesen. */
 export function ownEntries(data: AppData): OwnEntry[] {
   return data.ownSongs.map((o) => {
-    const k = cacheKey(o);
+    const voice = data.songs[o.id]?.voice ?? 0;
+    const k = cacheKey(o, voice);
     let e = cache.get(k);
     if (!e) {
-      e = readOwn(o);
+      e = readOwn(o, voice);
       cache.set(k, e);
     }
     // Der Eintrag kann nach dem Einlesen einer Sicherung ein anderes, gleich aussehendes Objekt sein
@@ -234,6 +274,8 @@ export interface OwnMeta {
   title?: string;
   /** Grundtempo (Schläge pro Minute); fehlt: aus der Datei bzw. nach Taktart */
   bpm?: number;
+  /** Fine / Da Capo von Hand */
+  jumps?: JumpSetting;
   composer?: string;
   genres?: Genre[];
   moods?: Mood[];
@@ -260,6 +302,8 @@ export function addOwnSongs(data: AppData, picks: { item: ImportTune; shift: num
       moods: meta?.moods ?? [],
     };
     if (meta?.bpm) o.bpm = meta.bpm;
+    if (meta?.jumps?.fine != null) o.fine = meta.jumps.fine;
+    if (meta?.jumps?.dc) o.dc = true;
     data.ownSongs.push(o);
     added.push(o);
   }

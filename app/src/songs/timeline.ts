@@ -68,6 +68,8 @@ function sectionPasses(bars: Bar[], i: number): number {
  * (ohne |: zum Liedanfang bzw. zum Takt nach der vorigen Wiederholung). Klammern werden nur im
  * passenden Durchgang gespielt: Heft 1./2. Klammer, ABC auch 3. Klammer oder „1.–2.“ (dann wird so
  * oft wiederholt, wie die höchste Klammernummer sagt). Nach der letzten Klammer ist der Abschnitt fertig.
+ * Da Capo / Dal Segno (Bar.jump, nach den Wiederholungen des Takts): einmal zum Anfang bzw. zum Segno, dann
+ * ohne Wiederholungen (bei Klammern nur die letzte) bis zum Takt mit „Fine“, ohne Fine bis zum Ende.
  */
 export function playOrder(song: Song): number[] {
   const bars = song.bars;
@@ -75,10 +77,22 @@ export function playOrder(song: Song): number[] {
   let start = 0; // Ziel des nächsten Rücksprungs
   let pass = 1; // Durchgang durch den aktuellen Abschnitt
   let inEndings = false; // in diesem Durchgang schon bei den Klammern angekommen
+  let jumped = false; // nach D.C. / D.S.: ohne Wiederholungen bis Fine
   let i = 0;
   while (i < bars.length && order.length < 100000) {
     const b = bars[i];
     const nums = voltaPasses(b);
+    if (jumped) {
+      // nach dem Sprung: Klammern nur die letzte, keine Wiederholungen
+      if (nums && !nums.includes(sectionPasses(bars, i))) {
+        i++;
+        continue;
+      }
+      order.push(i);
+      if (b.fine) break;
+      i++;
+      continue;
+    }
     if (!nums && inEndings) {
       // die Klammern liegen hinter uns: Abschnitt fertig
       pass = 1;
@@ -103,6 +117,12 @@ export function playOrder(song: Song): number[] {
       }
       pass = 1;
       start = i + 1;
+    }
+    if (b.jump) {
+      const segno = bars.findIndex((x) => x.segno);
+      jumped = true;
+      i = b.jump === "ds" && segno >= 0 ? segno : 0;
+      continue;
     }
     i++;
   }

@@ -82,6 +82,8 @@ export interface SongPrefs {
   known?: boolean;
   /** Tonart verschoben um so viele Halbtöne (−24 … 24, 0 = wie notiert); auf der Liedseite gewählt */
   transpose?: number;
+  /** gewählte Stimme bei mehrstimmigen eigenen Liedern (Index, 0 = erste; fehlt = erste) */
+  voice?: number;
 }
 
 /** Format eines eigenen Lieds */
@@ -109,6 +111,12 @@ export interface OwnSong {
   shift: number;
   /** Grundtempo in Schlägen pro Minute (Zählzeit der Taktart); fehlt: aus der Datei bzw. nach Taktart */
   bpm?: number;
+  /**
+   * Von Hand gesetzte Sprungzeichen (für Dateien ohne, z. B. aus der Notenerkennung): „Fine“ am Ende dieses
+   * Takts (0-basiert) bzw. „Da Capo al Fine“ am Ende des Stücks. Gilt nur, wenn die Noten selbst keine haben.
+   */
+  fine?: number;
+  dc?: boolean;
   /** Zeitpunkt des Einlesens (ms) */
   added: number;
   /** Komponist bzw. Herkunft ("" = keiner angegeben) */
@@ -245,6 +253,7 @@ export function normalizeData(raw: unknown): AppData {
       if (isNum(p.tempo)) prefs.tempo = Math.max(TEMPO_MIN, Math.min(TEMPO_MAX, Math.round(p.tempo)));
       if (p.fav === true) prefs.fav = true;
       if (p.known === true) prefs.known = true;
+      if (isNum(p.voice) && p.voice >= 1 && p.voice < 16) prefs.voice = Math.round(p.voice);
       if (isNum(p.transpose) && Math.round(p.transpose)) prefs.transpose = Math.max(-SHIFT_MAX, Math.min(SHIFT_MAX, Math.round(p.transpose)));
       if (Object.keys(prefs).length) out.songs[id] = prefs;
     }
@@ -272,6 +281,8 @@ export function normalizeData(raw: unknown): AppData {
         index: isNum(o.index) && Number.isInteger(o.index) && o.index >= 0 ? o.index : 0,
         shift: isNum(o.shift) ? Math.max(-SHIFT_MAX, Math.min(SHIFT_MAX, Math.round(o.shift))) : 0,
         ...(isNum(o.bpm) ? { bpm: Math.max(BPM_MIN, Math.min(BPM_MAX, Math.round(o.bpm))) } : {}),
+        ...(isNum(o.fine) && o.fine >= 0 ? { fine: Math.round(o.fine) } : {}),
+        ...(o.dc === true ? { dc: true } : {}),
         added: isNum(o.added) ? o.added : 0,
         composer: typeof o.composer === "string" ? o.composer.trim().slice(0, COMPOSER_MAX) : "",
         genres: pick(o.genres, GENRES),

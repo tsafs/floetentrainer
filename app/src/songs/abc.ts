@@ -45,6 +45,22 @@ export interface AbcTune {
   hints: string[];
   /** Tonumfang der Sopranflöte (c¹–d³); bei shift lässt sich das Lied mit shiftOctave verschieben */
   range: RangeCheck;
+  /** Stimmen des Stücks (V:) in Reihenfolge; leer bei einstimmigen Stücken ohne V: */
+  voices: AbcVoice[];
+  /** gelesene Stimme (Index in voices; 0 ohne Stimmen) */
+  voice: number;
+}
+
+/** Eine Stimme eines mehrstimmigen Stücks */
+export interface AbcVoice {
+  id: string;
+  /** Name aus V: name="…" bzw. "1. Stimme" */
+  name: string;
+}
+
+export interface ParseOptions {
+  /** zu lesende Stimme (Index in AbcTune.voices); ohne Angabe bzw. außerhalb: die erste */
+  voice?: number;
 }
 
 /** Ein Stück, das sich nicht lesen ließ. */
@@ -448,21 +464,47 @@ interface KeyEl {
 interface EolEl {
   t: "eol";
 }
-type El = NoteEl | RestEl | BarEl | VoltaEl | MeterEl | KeyEl | EolEl;
+/** Sprungzeichen: Segno (Beginn des Takts), Fine bzw. D.C. / D.S. (Ende des Takts) */
+interface MarkEl {
+  t: "mark";
+  kind: "segno" | "fine" | "dc" | "ds";
+}
+type El = NoteEl | RestEl | BarEl | VoltaEl | MeterEl | KeyEl | EolEl | MarkEl;
 
 // Verzierungen mit eigener Bedeutung (Kürzel nach dem Standard; U: kann sie umdefinieren)
 const SHORTCUTS: Record<string, string> = {
   "~": "roll", ".": "staccato", H: "fermata", L: "accent", M: "lowermordent", O: "coda", P: "uppermordent",
   S: "segno", T: "trill", u: "upbow", v: "downbow",
 };
-const JUMPS = new Set(["segno", "coda", "fine", "D.C.", "D.S.", "dacapo", "dacoda", "D.C.alcoda", "D.C.alfine", "D.S.alcoda", "D.S.alfine"]);
+const JUMPS = new Set(["coda", "dacoda", "D.C.alcoda", "D.S.alcoda", "tocoda"]);
+/** Sprungzeichen, die gespielt werden (Verzierung !…! bzw. Text "^…") */
+const MARKS_DECO: Record<string, MarkEl["kind"]> = {
+  segno: "segno",
+  fine: "fine",
+  "D.C.": "dc",
+  dacapo: "dc",
+  "D.C.alfine": "dc",
+  "D.S.": "ds",
+  "D.S.alfine": "ds",
+};
+
+/** Sprungzeichen aus einer Textangabe über oder unter den Noten ("^Fine", "_D.C. al Fine"); sonst null */
+export function markOfText(t: string): MarkEl["kind"] | null {
+  const s = t.trim().replace(/\s+/g, " ").toLowerCase();
+  if (/^fine\.?$/.test(s)) return "fine";
+  if (/coda/.test(s)) return null;
+  if (/^(d\.\s?c\.?|da capo)(\s+al\s+fine)?\.?$/.test(s)) return "dc";
+  if (/^(d\.\s?s\.?|dal segno)(\s+al\s+fine)?\.?$/.test(s)) return "ds";
+  if (/^segno$/.test(s)) return "segno";
+  return null;
+}
 
 // Weggelassen-Kategorien (Reihenfolge der Ausgabe)
 const OMIT = {
   chords: "Begleitakkorde",
   text: "Textanmerkungen über oder unter den Noten",
   deco: "Verzierungen und Vortragszeichen",
-  jumps: "Sprungzeichen wie D.C., Segno oder Fine (nicht ausgeschrieben)",
+  jumps: "Sprungzeichen mit Coda (nicht ausgeschrieben)",
   grace: "Vorschläge",
   chordNotes: "Akkorde: nur oberster Ton",
   voices: "weitere Stimmen",
@@ -502,8 +544,33 @@ function mergeContinuations(lines: SrcLine[]): SrcLine[] {
   return out;
 }
 
-function readTune(src: Chunk): AbcTune {
+/** Stimmen eines Stücks: V:-Felder (Kopf und Noten) und [V:…] in den Notenzeilen, in Reihenfolge */
+function scanVoices(lines: SrcLine[]): AbcVoice[] {
+  const out: AbcVoice[] = [];
+  const add = (spec: string) => {
+    const id = spec.trim().split(/\s+/)[0];
+    if (!id) return;
+    const nm = /\b(?:name|nm)\s*=\s*"([^"]*)"/i.exec(spec) ?? /\b(?:name|nm)\s*=\s*(\S+)/i.exec(spec);
+    const have = out.find((v) => v.id === id);
+    if (have) {
+      if (nm && /^\d+\. Stimme$/.test(have.name)) have.name = abcText(nm[1]);
+      return;
+    }
+    out.push({ id, name: nm?.[1] ? abcText(nm[1]) : `${out.length + 1}. Stimme` });
+  };
+  for (const l of lines) {
+    const t = stripComment(l.text);
+    const f = /^V:(.*)$/.exec(t);
+    if (f) add(f[1]);
+    else if (!/^[A-Za-z]:/.test(t)) for (const m of t.matchAll(/\[V:([^\]]*)\]/g)) add(m[1]);
+  }
+  return out;
+}
+
+function readTune(src: Chunk, opts: ParseOptions = {}): AbcTune {
   const chunk: Chunk = { lines: mergeContinuations(src.lines), trailing: src.trailing };
+  const voices = scanVoices(chunk.lines);
+  const voiceIdx = opts.voice != null && opts.voice >= 0 && opts.voice < voices.length ? opts.voice : 0;
   const omitted = new Map<string, number>();
   const unknownChars = new Set<string>();
   const hintList: string[] = [];
@@ -522,8 +589,9 @@ function readTune(src: Chunk): AbcTune {
   let tempoField: { value: string; line: number } | null = null;
   let keyRead: KeyRead | null = null;
   const userDeco: Record<string, string> = {};
-  let melodyVoice: string | null = null;
-  let voice: string | null = null;
+  let melodyVoice: string | null = voices[voiceIdx]?.id ?? null;
+  // Noten vor dem ersten V: im Notenteil gehören zur ersten Stimme
+  let voice: string | null = voiceIdx > 0 ? voices[0].id : null;
   let firstLine = chunk.lines[0]?.no ?? 0;
 
   // --- Kopf
@@ -667,7 +735,8 @@ function readTune(src: Chunk): AbcTune {
   const decoration = (name: string) => {
     if (name === "breath") {
       if (lastNote) lastNote.breath = true;
-    } else if (JUMPS.has(name)) omit(OMIT.jumps);
+    } else if (MARKS_DECO[name]) els.push({ t: "mark", kind: MARKS_DECO[name] });
+    else if (JUMPS.has(name)) omit(OMIT.jumps);
     else omit(OMIT.deco);
   };
 
@@ -730,7 +799,10 @@ function readTune(src: Chunk): AbcTune {
       if (c === '"') {
         const j = s.indexOf('"', p + 1);
         if (j < 0) fail(line, "Anführungszeichen „\"“ wird nicht geschlossen");
-        omit(/^[\^_<>@]/.test(s.slice(p + 1, j)) ? OMIT.text : OMIT.chords);
+        const inner = s.slice(p + 1, j);
+        const mk = /^[\^_<>@]/.test(inner) ? markOfText(inner.slice(1)) : null;
+        if (mk) els.push({ t: "mark", kind: mk });
+        else omit(/^[\^_<>@]/.test(inner) ? OMIT.text : OMIT.chords);
         p = j + 1;
         continue;
       }
@@ -881,7 +953,7 @@ function readTune(src: Chunk): AbcTune {
       unknownChars.add(c);
       p++;
     }
-    if (skippedVoice) omit(OMIT.voices);
+    if (skippedVoice && voices.length < 2) omit(OMIT.voices);
     return false;
   };
 
@@ -1108,7 +1180,7 @@ function readTune(src: Chunk): AbcTune {
   const omittedList = [...omitted]
     .sort(([a], [b]) => idx(order, a) - idx(order, b))
     .map(([k, n]) => (n ? `${k} (${n})` : k));
-  return { number, title, line: firstLine, song, omitted: omittedList, hints: hintList, range: checkRange(song) };
+  return { number, title, line: firstLine, song, omitted: omittedList, hints: hintList, range: checkRange(song), voices: voices.length > 1 ? voices : [], voice: voices.length > 1 ? voiceIdx : 0 };
 }
 
 const idx = (order: string[], k: string) => {
@@ -1220,6 +1292,8 @@ function buildBars(
   let pendingRepeat = false;
   let pendingVolta: { nums: number[]; src: number } | null = null;
   let ending: number[] | null = null;
+  /** Sprungzeichen für den Takt, der gerade entsteht */
+  let marks = new Set<MarkEl["kind"]>();
   let mline = 0;
   let nextId = 1;
   let prevNote: NoteEvent | null = null;
@@ -1283,6 +1357,7 @@ function buildBars(
     if (d.voltaNumbers) bar.voltaNumbers = d.voltaNumbers;
     if (b && !b.end && (b.style === "double" || b.style === "thick")) bar.double = true;
     if (d.keyChange) bar.keyChange = d.keyChange;
+    applyMarks(bar);
     for (const e of bar.events) e.bar = bar.index;
     bars.push(bar);
     barKeys.push(d.key);
@@ -1291,6 +1366,14 @@ function buildBars(
     // eine Klammer endet an jedem Strich außer dem einfachen
     if (ending && b && (b.end || b.start || b.style !== "single")) ending = null;
     cur = fresh();
+  };
+
+  const applyMarks = (bar: Bar) => {
+    if (marks.has("segno")) bar.segno = true;
+    if (marks.has("fine")) bar.fine = true;
+    if (marks.has("dc")) bar.jump = "dc";
+    else if (marks.has("ds")) bar.jump = "ds";
+    marks = new Set();
   };
 
   const emit = (el: NoteEl | RestEl) => {
@@ -1383,6 +1466,9 @@ function buildBars(
         key = el.key;
         keyChanged = el.key;
         break;
+      case "mark":
+        marks.add(el.kind);
+        break;
       case "eol":
         if (cur.events.length) cur.breakInside = cur.events.length - 1;
         else if (bars.length) bars[bars.length - 1].breakAfter = true;
@@ -1391,6 +1477,12 @@ function buildBars(
     }
   }
   if (cur.events.length) closeBar(null);
+  // Sprungzeichen nach dem letzten Taktstrich gehören zum letzten Takt
+  if (marks.size && bars.length) {
+    const segno = marks.delete("segno");
+    applyMarks(bars[bars.length - 1]);
+    if (segno) hintCount("Segno am Ende des Stücks übergangen");
+  }
   const open = pendingVolta as { src: number } | null;
   if (open) fail(open.src, "Klammer ohne Noten danach");
   const lastEv = cur.events.length ? null : bars[bars.length - 1]?.events.at(-1);
@@ -1496,7 +1588,7 @@ function assignAccidentals(bars: Bar[], keys: KeyInfo[]): void {
 // ---------------------------------------------------------------- Einstieg
 
 /** Liest eine ABC-Datei (oder eingefügten ABC-Text) mit einem oder mehreren Stücken. */
-export function parseAbc(text: string): AbcResult {
+export function parseAbc(text: string, opts: ParseOptions = {}): AbcResult {
   // Freier Text zwischen %%begintext und %%endtext ist keine Musik: wie Kommentarzeilen behandeln
   // (nicht als Leerzeile, die ein Stück beenden würde; die Zeilennummern bleiben gleich)
   let inText = false;
@@ -1515,7 +1607,7 @@ export function parseAbc(text: string): AbcResult {
   for (const chunk of splitTunes(lines)) {
     if (!chunk.lines.some((l) => stripComment(l.text).trim() && !/^%%/.test(l.text))) continue;
     try {
-      tunes.push(readTune(chunk));
+      tunes.push(readTune(chunk, opts));
     } catch (e) {
       if (!(e instanceof AbcError)) throw e;
       const x = chunk.lines.find((l) => /^X:/.test(l.text));

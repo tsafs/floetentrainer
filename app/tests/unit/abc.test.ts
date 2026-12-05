@@ -500,13 +500,13 @@ describe("ABC: Vereinfachungen und Meldungen", () => {
   });
 
   it("Begleitakkorde, Textanmerkungen, Verzierungen, Vorschläge werden weggelassen und gezählt", () => {
-    const t = abc('"G"G "^schnell"A ~B .c | T!trill!d {ef}e +fermata+ !p!f Hg | !D.C.! u v C|', "L:1/4\nK:C");
+    const t = abc('"G"G "^schnell"A ~B .c | T!trill!d {ef}e +fermata+ !p!f Hg | !dacoda! u v C|', "L:1/4\nK:C");
     expect(events(t.song)).toEqual(["g1:1", "a1:1", "h1:1", "c2:1", "d2:1", "e2:1", "f2:1", "g2:1", "c1:1"]);
     expect(t.omitted).toEqual([
       "Begleitakkorde (1)",
       "Textanmerkungen über oder unter den Noten (1)",
       "Verzierungen und Vortragszeichen (9)",
-      "Sprungzeichen wie D.C., Segno oder Fine (nicht ausgeschrieben) (1)",
+      "Sprungzeichen mit Coda (nicht ausgeschrieben) (1)",
       "Vorschläge (1)",
     ]);
   });
@@ -519,11 +519,22 @@ describe("ABC: Vereinfachungen und Meldungen", () => {
     expect(buildTimeline(s).tones[1].breathAfter).toBe(true);
   });
 
-  it("mehrere Stimmen: nur die erste wird gelesen", () => {
-    const t = abc("V:1\nCDEF|GABc|\nw: a b c d e f g h\nV:2\nC,D,E,F,|G,A,B,C|\nw: x x x x\nV:1\ncBAG|", "L:1/4\nV:1 name=Melodie\nV:2 name=Bass\nK:C");
+  it("mehrere Stimmen: die erste wird gelesen, die anderen sind wählbar", () => {
+    const src = "V:1\nCDEF|GABc|\nw: a b c d e f g h\nV:2\nC,D,E,F,|G,A,B,C|\nw: x x x x\nV:1\ncBAG|";
+    const head = "L:1/4\nV:1 name=Melodie\nV:2 name=Bass\nK:C";
+    const t = abc(src, head);
     expect(bars(t.song)).toEqual(["c1:1 d1:1 e1:1 f1:1", "g1:1 a1:1 h1:1 c2:1", "c2:1 h1:1 a1:1 g1:1"]);
     expect(syllables(t.song).slice(0, 8)).toEqual(["a", "b", "c", "d", "e", "f", "g", "h"]);
-    expect(t.omitted).toEqual(["weitere Stimmen (1)"]);
+    expect(t.omitted).toEqual([]);
+    expect(t.voices).toEqual([
+      { id: "1", name: "Melodie" },
+      { id: "2", name: "Bass" },
+    ]);
+    expect(t.voice).toBe(0);
+    const bass = parseAbc(`X:1\nT:Test\n${head}\n${src}\n`, { voice: 1 }).tunes[0];
+    expect(bass.voice).toBe(1);
+    expect(bars(bass.song)).toEqual(["c0:1 d0:1 e0:1 f0:1", "g0:1 a0:1 h0:1 c1:1"]);
+    expect(syllables(bass.song).slice(0, 4)).toEqual(["x", "x", "x", "x"]);
     const inline = abc("[V:1]CDEF|[V:2]C,D,E,F,|\n[V:1]GABc|", "L:1/4\nK:C");
     expect(bars(inline.song)).toEqual(["c1:1 d1:1 e1:1 f1:1", "g1:1 a1:1 h1:1 c2:1"]);
   });
@@ -568,5 +579,36 @@ describe("ABC: Fehler mit Zeilenangabe", () => {
     const r = parseAbc("X:1\nT:Gut\nK:C\nCDEF|\n\nX:2\nT:Schlecht\nK:C\nC (3:0 D|\n\nX:3\nT:Auch gut\nK:G\nGABc|\n");
     expect(r.tunes.map((t) => t.title)).toEqual(["Gut", "Auch gut"]);
     expect(r.errors).toEqual([{ number: 2, title: "Schlecht", line: 9, message: "Zeile 9: Triole „(3:0“ ist unvollständig" }]);
+  });
+});
+
+describe("ABC: Fine, Da Capo, Dal Segno", () => {
+  const order = (body: string) => playOrder(abc(body, "M:2/4\nL:1/4\nK:G").song);
+
+  it("Text „Fine“ und !D.C.! am Ende: erst Wiederholungen, dann von vorn bis Fine", () => {
+    const t = abc('G A | B c | "^Fine" d2 :| |: e d | c B !D.C.! :|', "M:2/4\nL:1/4\nK:G");
+    expect(t.song.bars.map((b) => [b.fine ?? false, b.jump ?? null])).toEqual([
+      [false, null],
+      [false, null],
+      [true, null],
+      [false, null],
+      [false, "dc"],
+    ]);
+    expect(t.omitted).toEqual([]);
+    expect(playOrder(t.song)).toEqual([0, 1, 2, 0, 1, 2, 3, 4, 3, 4, 0, 1, 2]);
+  });
+
+  it("Schreibweisen: !fine!, \"_D.C. al Fine\", \"^Da Capo\", Sprungzeichen nach dem letzten Strich", () => {
+    expect(order("G2 | !fine! A2 | B2 | c2 |] \"_D.C. al Fine\"")).toEqual([0, 1, 2, 3, 0, 1]);
+    expect(order('G2 | A2 | B2 "^Da Capo" |]')).toEqual([0, 1, 2, 0, 1, 2]);
+  });
+
+  it("Dal Segno: zum Segno, Klammern nach dem Sprung nur die letzte", () => {
+    expect(order("G2 | S A2 | B2 !fine! | c2 !D.S.! |]")).toEqual([0, 1, 2, 3, 1, 2]);
+    expect(order("|: G2 |1 A2 :|2 B2 | !fine! c2 | d2 !D.C.! |]")).toEqual([0, 1, 0, 2, 3, 4, 0, 2, 3]);
+  });
+
+  it("Coda wird weiterhin nur gemeldet", () => {
+    expect(abc("G2 | A2 !D.C.alcoda! |]", "M:2/4\nL:1/4\nK:G").omitted).toEqual(["Sprungzeichen mit Coda (nicht ausgeschrieben) (1)"]);
   });
 });

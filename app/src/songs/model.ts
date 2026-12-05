@@ -182,6 +182,15 @@ export interface Bar {
   voltaNumbers?: number[];
   /** Nur ABC: doppelter Taktstrich || mitten im Stück (barline ist dann "single"). */
   double?: boolean;
+  /** Nur ABC: Segno (Ziel von D.S.) am Beginn dieses Takts. */
+  segno?: boolean;
+  /** Nur ABC: „Fine“ am Ende dieses Takts – nach einem Da Capo / Dal Segno endet das Stück hier. */
+  fine?: boolean;
+  /**
+   * Nur ABC: Sprung am Ende dieses Takts (nach den Wiederholungen): "dc" Da Capo (zum Anfang), "ds" Dal Segno
+   * (zum Segno). Danach wird ohne Wiederholungen bis „Fine“ gespielt, ohne Fine bis zum Ende.
+   */
+  jump?: "dc" | "ds";
   /** Nur ABC: Vor diesem Takt wechselt die Tonart (neue Vorzeichnung im Notenbild zeigen). */
   keyChange?: KeyInfo;
   /** Die Klammer beginnt mit diesem Takt (dort steht „1.“ bzw. „2.“). */
