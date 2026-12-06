@@ -2780,6 +2780,11 @@ ul.tiles {
 .learnband .btns.fing button .flute {
   height: min(120px, 18vh);
 }
+/* abwechselnd Namen und Griffe: Platz für die Griffbilder freihalten, damit das Band nicht springt */
+.learnband.mix .bandbtns {
+  min-height: clamp(112px, 21vh, 176px);
+  align-content: end;
+}
 
 /* ---------------------------------------------------------------- Metronom (ui/metronome.ts) */
 .metropage .sr {

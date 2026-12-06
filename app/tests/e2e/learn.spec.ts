@@ -57,22 +57,34 @@ test("Band: falsch tippen färbt rot und wartet; richtig geht sofort weiter; am 
   expect(d.learn.known).toEqual(["g1"]);
 });
 
-test("Antworten als Griffe: Knöpfe zeigen Griffbilder", async ({ page }) => {
+test("Start: wer schon Töne gewählt hat, wählt vor dem Üben Namen, Griffe oder abwechselnd", async ({ page }) => {
   await seed(page, { ...emptyData(), learn: { known: ["h1", "a1", "g1"], streak: { c2: 0, d2: 0 } } });
   await page.goto("./#/lernen");
-  await page.getByRole("button", { name: "Üben beenden" }).click(); // zurück aus dem Band
-  await page.goto("./#/lernen");
-  await band(page, ["c2"], ["h1", "c2", "d2", "a1"]);
-  await page.evaluate(() => {
-    const d = JSON.parse(localStorage.getItem("floetentrainer")!);
-    d.learn.mode = "griff";
-    localStorage.setItem("floetentrainer", JSON.stringify(d));
-  });
-  await page.reload();
-  await page.getByRole("button", { name: "Üben beenden" }).click();
-  await page.goto("./#/lernen");
+  await expect(page.locator('main[data-phase="start"]')).toBeVisible();
+  await page.getByRole("button", { name: "Griffe" }).click();
+  await page.getByRole("button", { name: "Üben", exact: true }).click();
   await expect(page.getByTestId("band-buttons").locator(".flute").first()).toBeVisible();
   await expect(page.getByTestId("band-q")).toContainText("Griff");
+  expect((await stored(page)).learn.mode).toBe("griff");
+  // ohne Antwort beenden: zurück zum Start
+  await page.getByRole("button", { name: "Üben beenden" }).click();
+  await page.getByRole("button", { name: "Abwechselnd" }).click();
+  await page.getByRole("button", { name: "Üben", exact: true }).click();
+  // abwechselnd: im Lauf des Bands kommen Namen und Griffe vor; die Knöpfe wechseln von Note zu Note
+  const seen = new Set<string>();
+  const sets = new Set<string>();
+  for (let i = 0; i < 12; i++) {
+    const box = page.getByTestId("band-buttons");
+    seen.add((await box.getAttribute("class"))!.includes("fing") ? "griff" : "name");
+    sets.add((await box.locator("button").evaluateAll((bs) => bs.map((b) => (b as HTMLElement).dataset.choice))).join(","));
+    const id = (await curNote(page))!;
+    await box.locator(`[data-choice="${id}"]`).dispatchEvent("pointerdown");
+  }
+  expect([...seen].sort()).toEqual(["griff", "name"]);
+  expect(sets.size).toBeGreaterThan(6);
+  await page.getByRole("button", { name: "Üben beenden" }).click();
+  await page.getByRole("button", { name: "Töne auswählen" }).click();
+  await expect(page.locator('main[data-phase="choose"]')).toBeVisible();
 });
 
 test("Band: die Rückmeldung am Knopf gilt nur für den zuletzt getippten Knopf", async ({ page }) => {

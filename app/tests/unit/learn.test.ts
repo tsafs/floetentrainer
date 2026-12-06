@@ -1,7 +1,7 @@
 // Töne lernen: Reihenfolge der neuen Töne, Töne und Notenfolge des Bands, gelernte Töne.
 import { describe, expect, it } from "vitest";
 import { parseAbc } from "../../src/songs/abc";
-import { bandAbc, bandSequence, bandSet, BAND_SET_MAX, BAND_SET_MIN, currentNew, LEARNED_STREAK, recordAnswer, STAGES, unseenNew, upcomingNew } from "../../src/music/learn";
+import { answerKinds, bandAbc, bandSequence, bandSet, BAND_SET_MAX, CHOICES, currentNew, noteChoices, LEARNED_STREAK, recordAnswer, STAGES, unseenNew, upcomingNew } from "../../src/music/learn";
 import { CHART, note } from "../../src/music/notes";
 import { normalizeData } from "../../src/store/data";
 
@@ -35,16 +35,16 @@ describe("Töne lernen", () => {
     expect(unseenNew(PLAIN, {})).toEqual(["fis1"]);
   });
 
-  it("Töne des Bands: die neuen und bekannte zur Wiederholung, höchstens 7, mindestens 4 Knöpfe, nach Tonhöhe", () => {
+  it("Töne des Bands: die neuen und bekannte zur Wiederholung, höchstens 7, die übrigen bekannten als extra", () => {
     const rng = seeded(2);
     const a = bandSet([], {}, rng);
     expect(a.inBand).toEqual(["g1", "a1", "h1"]);
-    expect(a.buttons.length).toBe(BAND_SET_MIN); // ein Nachbarton als Auswahl dazu
-    for (const id of a.inBand) expect(a.buttons).toContain(id);
+    expect(a.extra).toEqual([]);
     const b = bandSet(PLAIN, {}, rng);
     expect(b.inBand).toContain("fis1");
     expect(b.inBand.length).toBe(BAND_SET_MAX);
-    expect(b.buttons).toEqual(b.inBand);
+    expect([...b.inBand, ...b.extra].sort()).toEqual([...PLAIN, "fis1"].sort());
+    for (const id of b.extra) expect(b.inBand).not.toContain(id);
     const mid = CHART.map((n) => n.id);
     expect(b.inBand).toEqual(mid.filter((id) => b.inBand.includes(id)));
     const c = bandSet(CHART.map((n) => n.id), {}, rng);
@@ -63,6 +63,51 @@ describe("Töne lernen", () => {
     expect(steps.filter((d) => d <= 2).length / steps.length).toBeGreaterThan(0.6);
     // der neue Ton öfter als ein einzelner bekannter im Schnitt
     expect(seq.filter((x) => x === "fis1").length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("Töne außerhalb des Kerns kommen ab und zu dazu, aber selten", () => {
+    const rng = seeded(7);
+    const core = ["g1", "a1", "h1", "c2"];
+    const extra = ["d1", "e1", "d2", "e2"];
+    let outside = 0;
+    let total = 0;
+    for (let i = 0; i < 40; i++) {
+      const seq = bandSequence(core, core, rng, 32, extra);
+      for (const id of core) expect(seq).toContain(id);
+      for (let j = 1; j < seq.length; j++) expect(seq[j]).not.toBe(seq[j - 1]);
+      outside += seq.filter((x) => extra.includes(x)).length;
+      total += seq.length;
+    }
+    expect(outside).toBeGreaterThan(0);
+    expect(outside / total).toBeLessThan(0.2);
+  });
+
+  it("Antwortknöpfe: je Note neu gemischt, der richtige ist dabei, auch Töne außerhalb des Bands", () => {
+    const rng = seeded(3);
+    const inBand = ["g1", "a1", "h1"];
+    const orders = new Set<string>();
+    const all = new Set<string>();
+    for (let i = 0; i < 30; i++) {
+      const c = noteChoices("a1", inBand, rng);
+      expect(c).toContain("a1");
+      expect(c.length).toBe(CHOICES);
+      expect(new Set(c).size).toBe(c.length);
+      orders.add(c.join(","));
+      c.forEach((id) => all.add(id));
+    }
+    expect(orders.size).toBeGreaterThan(20); // Reihenfolge und Auswahl wechseln
+    expect([...all].filter((id) => !inBand.includes(id)).length).toBeGreaterThan(CHOICES - inBand.length); // wechselnde andere Töne
+    expect(noteChoices("c3", ["c3"], rng).length).toBeGreaterThanOrEqual(4); // auch am Rand genug
+  });
+
+  it("Antwortart: Namen, Griffe oder abwechselnd (höchstens dreimal dieselbe hintereinander)", () => {
+    const rng = seeded(5);
+    expect(answerKinds("name", 5, rng)).toEqual(Array(5).fill("name"));
+    expect(answerKinds("griff", 3, rng)).toEqual(Array(3).fill("griff"));
+    const m = answerKinds("mix", 200, rng);
+    expect(m.filter((x) => x === "name").length).toBeGreaterThan(60);
+    expect(m.filter((x) => x === "griff").length).toBeGreaterThan(60);
+    for (let i = 3; i < m.length; i++) expect(m[i] === m[i - 1] && m[i] === m[i - 2] && m[i] === m[i - 3]).toBe(false);
   });
 
   it("das Band als ABC: Viertel im 4/4-Takt, lesbar, Töne und Vorzeichen stimmen", () => {
@@ -89,5 +134,6 @@ describe("Töne lernen", () => {
     const d = normalizeData({ version: 3, learn: { known: ["fis1", "xx", "c1"], streak: { c1: 3, zz: 2, d1: "x", e1: 500 }, mode: "griff" } });
     expect(d.learn).toEqual({ known: ["c1", "fis1"], streak: { c1: 3, e1: 99 }, mode: "griff" });
     expect(normalizeData({ version: 3, learn: { known: [], streak: {}, mode: "quatsch" } }).learn).toEqual({ known: [], streak: {} });
+    expect(normalizeData({ version: 3, learn: { known: [], streak: {}, mode: "mix" } }).learn?.mode).toBe("mix");
   });
 });
