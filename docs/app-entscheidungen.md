@@ -519,7 +519,7 @@ Text abweicht, gilt der Text (z. B. Zahl der Stufen, zwei getrennte Fälligkeits
   „Lesen jetzt fällig · Spielen in 3 Tagen fällig“ aus den Fächern; bei wartenden Tönen wie die Karte, beim
   nächsten Ton zusätzlich „Mit der nächsten Stufe kannst du 5 Lieder mehr spielen.“). Unten ‹ tieferer und
   höherer Ton › zum Blättern; das ersetzt den Verlaufseintrag, damit Zurück zur Startseite bzw. zur
-  Grifftabelle führt (`?von=griffe`, dann blättert sie nur über die 25 Töne der Tabelle).
+  Grifftabelle führt (`?von=griffe`, dann blättert sie nur über die 26 Töne der Tabelle).
 - **Stimmgerät:** freies Spielen mit laufender Anzeige der gehörten Note (auf den Linien, als Name und
   Griffbild) und der Abweichung in Cent. Die Abweichung ist die echte zum Stimmton der aktiven Flöte (so
   sieht sie ehrlich, wie ihre Flöte klingt, ohne die Werte je Ton herauszurechnen); ist für den Ton auf der
@@ -527,7 +527,7 @@ Text abweicht, gilt der Text (z. B. Zahl der Stufen, zwei getrennte Fälligkeits
   e¹: −15“, bei mehreren Flöten mit ihrem Namen). Oben dezent „Flöte: Kinderflöte · etwa 432,5 Hz“ (bekannt
   „· 442 Hz“, noch nicht ermittelt „· Stimmton unbekannt, 440 Hz angenommen“). Eine andere Flöte wählen
   ändert den Bezug.
-- **Grifftabelle** (seit 16.11.2026 als Notenzeile): die 25 Töne c¹–c³ auf einer Notenzeile, darunter Name,
+- **Grifftabelle** (seit 16.11.2026 als Notenzeile): die 26 Töne c¹–d³ auf einer Notenzeile (d³ seit 6.12.2026, Griff nach Dolmetsch), darunter Name,
   andere Schreibweise („auch dis¹“) und das Griffbild, eins zu eins mitlaufend; wie die Tonleiter wischbar, der
   Schlüssel bleibt stehen. Noch nicht freigeschaltete Töne (Lesen-Spur) erscheinen blass. Quer passen alle 25
   ohne Wischen. Tippen öffnet die Tonseite; zurück steht die Tabelle wieder an derselben Stelle.
@@ -655,7 +655,7 @@ Text abweicht, gilt der Text (z. B. Zahl der Stufen, zwei getrennte Fälligkeits
   Übungsseite.
   - Querformat-Regel: `(orientation: landscape) and (max-height: 520px)`.
   - Startseite quer: links Zahlen und Tonleiter, rechts die Knöpfe; die Karte entfällt, Tippen auf einen Ton
-    öffnet gleich die Tonseite. Grifftabelle quer: alle 25 Töne nebeneinander.
+    öffnet gleich die Tonseite. Grifftabelle quer: alle 26 Töne nebeneinander.
   - Übung quer: links die Note, rechts Antworten bzw. Rückmeldung.
   - Tablet und Desktop: dieselben Seiten, mittig mit begrenzter Breite.
 - Große Tippflächen (mindestens 48 px hoch), Knöpfe für den Daumen unten.
@@ -718,7 +718,7 @@ Text abweicht, gilt der Text (z. B. Zahl der Stufen, zwei getrennte Fälligkeits
   - Die Nutzerin muss Pages **vor** dem ersten Lauf auf `main` einmal einschalten: Settings → Pages →
     Source „GitHub Actions“.
 - **Tests:**
-  - Vitest: alle 25 Griffe aus `app-prompt.md`, Namen, andere Schreibweisen, Frequenzen,
+  - Vitest: alle 26 Griffe aus `app-prompt.md`, Namen, andere Schreibweisen, Frequenzen,
     Leitner-Logik samt Randfällen, Freischalt-Regel (auch: alles an einem Tag reicht), Zusammensetzung der
     Sitzung, falsche Antworten (nie gleicher Griff, nie zwei Schreibweisen).
   - Playwright: die Übungsabläufe. Für Spielen wird `getUserMedia` per Init-Skript durch einen

@@ -11,7 +11,7 @@ let chartScroll: number | null = null;
 let chartPick: string | null = null;
 
 /**
- * Grifftabelle: eine Notenzeile von c¹ bis c³ (die 25 Töne der Tabelle), darunter die Griffbilder, die eins zu
+ * Grifftabelle: eine Notenzeile von c¹ bis d³ (die 26 Töne der Tabelle), darunter die Griffbilder, die eins zu
  * eins mitlaufen; andere Schreibweisen klein unter dem Namen. Hochkant wischbar, quer passen alle auf einmal.
  * Tippen öffnet die Tonseite.
  */
@@ -21,7 +21,7 @@ export const chartView: View = (root, ctx) => {
   let lad: LadderHandle | null = null;
   let strip: HTMLElement | null = null;
 
-  /** Maße hochkant bzw. quer (niedriger Bildschirm: Spaltenbreite so, dass alle 25 Töne nebeneinander passen) */
+  /** Maße hochkant bzw. quer (niedriger Bildschirm: Spaltenbreite so, dass alle 26 Töne nebeneinander passen) */
   const geom = (): ChartGeom => {
     const land = window.innerWidth > window.innerHeight && window.innerHeight <= 520;
     if (!land) return { land, space: 10, base: 82, col: 46, padLeft: 72, height: 82 + 50 + 200 + 10, clefTop: 10, clefHeight: 100, flH: 200, nameSize: 16, altSize: 10.5 };

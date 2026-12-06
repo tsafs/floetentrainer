@@ -8,7 +8,7 @@ export const FINGER_SRC =
   "fis¹ x xxx oxxo | g¹ x xxx oooo | gis¹ x xxo xxxo | a¹ x xxo oooo | b¹ x xox xooo | h¹ x xoo oooo | " +
   "c² x oxo oooo | cis² o xxo oooo | d² o oxo oooo | es² o oxx xxxo | e² h xxx xxoo | f² h xxx xoxo | " +
   "fis² h xxx oxoo | g² h xxx oooo | gis² h xxo xooo | a² h xxo oooo | b² h xxo xxxo | h² h xxo xxoo | " +
-  "c³ h xoo xxoo";
+  "c³ h xoo xxoo | d³ h xox xoxo";
 
 const SUP: Record<string, number> = { "¹": 1, "²": 2, "³": 3 };
 const LETTERS = "cdefgah";
@@ -57,7 +57,7 @@ function makeNote(name: string, octave: number, fingering: string, partner?: str
   return n;
 }
 
-/** Die 25 Töne der Grifftabelle, nach Tonhöhe. */
+/** Die 26 Töne der Grifftabelle, nach Tonhöhe. */
 export const CHART: Note[] = FINGER_SRC.split("|").map((part) => {
   const [full, t, a, b] = part.trim().split(/\s+/);
   const { name, octave } = parseName(full);
@@ -96,7 +96,7 @@ export function chartNoteByMidi(midi: number): Note | undefined {
   return CHART.find((n) => n.midi === midi);
 }
 
-/** Schreibweise der Grifftabelle für beliebige MIDI-Nummern (auch außerhalb c¹–c³). */
+/** Schreibweise der Grifftabelle für beliebige MIDI-Nummern (auch außerhalb c¹–d³). */
 const CHART_SPELLING = ["c", "cis", "d", "es", "e", "f", "fis", "g", "gis", "a", "b", "h"];
 export function spellMidi(midi: number): { name: string; octave: number } {
   const pc = ((midi % 12) + 12) % 12;

@@ -32,7 +32,7 @@ SVG zeichnen (es sind nur einzelne Noten), Notenschrift Bravura (liegt in `heft/
   fis¹ x xxx oxxo | g¹ x xxx oooo | gis¹ x xxo xxxo | a¹ x xxo oooo | b¹ x xox xooo | h¹ x xoo oooo |
   c² x oxo oooo | cis² o xxo oooo | d² o oxo oooo | es² o oxx xxxo | e² h xxx xxoo | f² h xxx xoxo |
   fis² h xxx oxoo | g² h xxx oooo | gis² h xxo xooo | a² h xxo oooo | b² h xxo xxxo | h² h xxo xxoo |
-  c³ h xoo xxoo
+  c³ h xoo xxoo | d³ h xox xoxo
 
 ## Übungsarten
 1. Note → Name: Note wird gezeigt, ich tippe den Namen (Auswahl aus 4, später aus allen Namen der Stufe).

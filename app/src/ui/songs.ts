@@ -112,7 +112,7 @@ export function gripCardHtml(n: NoteEvent): string {
   const chart = chartNoteByMidi(n.pitch.midi);
   const name = nameHtml(n.pitch.id);
   if (!chart) {
-    return `<div class="gtxt"><strong>${name}</strong><p>Diesen Ton hat die Grifftabelle nicht (Sopranflöte c¹–c³).</p></div>`;
+    return `<div class="gtxt"><strong>${name}</strong><p>Diesen Ton hat die Grifftabelle nicht (Sopranflöte c¹–d³).</p></div>`;
   }
   const same = chart.id !== n.pitch.id ? `<p class="soft">Griff wie ${midiNameHtml(chart.midi)}</p>` : "";
   const tip = GRIP_TIPS[chart.id];
