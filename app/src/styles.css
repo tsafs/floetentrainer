@@ -287,6 +287,12 @@ svg.acc {
   padding-top: var(--menu-top);
   background: var(--paper);
 }
+/* feine Linie, sobald Inhalt unter der Kopfzeile durchläuft (main.ts setzt .scrolled). Als Rahmenbild mit
+   Überstand, damit sie über die ganze Bildbreite reicht, ohne die Seite seitlich scrollbar zu machen. */
+.scrolled .topbar,
+.scrolled .libhead {
+  border-image: linear-gradient(var(--line), var(--line)) 0 0 1 0 / 0 0 1px 0 / 0 100vmax;
+}
 .topbar {
   display: grid;
   grid-template-columns: auto 1fr auto;
