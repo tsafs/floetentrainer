@@ -112,8 +112,15 @@ function start() {
   if (res.fresh) ctx.save();
   requestPersistence();
   installMenu(root);
-  window.addEventListener("hashchange", () => render(ctx));
+  // Trennlinie unter der stehenbleibenden Kopfzeile, sobald die Seite gescrollt ist (styles.css: .scrolled)
+  const syncScrolled = () => document.documentElement.classList.toggle("scrolled", window.scrollY > 2);
+  window.addEventListener("scroll", syncScrolled, { passive: true });
+  window.addEventListener("hashchange", () => {
+    render(ctx);
+    syncScrolled();
+  });
   render(ctx);
+  syncScrolled();
   setupServiceWorker();
   // Für automatische Tests
   (window as unknown as { __ft: Ctx }).__ft = ctx;

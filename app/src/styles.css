@@ -276,12 +276,33 @@ svg.acc {
   color: var(--soft);
 }
 
+/* Kopfzeilen (Titel, Zurück, Platz für den Menüknopf) bleiben beim Scrollen oben stehen. Sie beginnen am
+   oberen Rand des Bildes, damit darunter durchlaufender Inhalt nicht über ihnen hervorschaut. */
+/* Hinscrollen (scrollIntoView, Tab) soll nichts unter der stehenbleibenden Kopfzeile verstecken */
+html {
+  scroll-padding-top: calc(48px + var(--menu-top));
+}
+.topbar,
+.libhead {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  margin-top: calc(-1 * var(--menu-top));
+  padding-top: var(--menu-top);
+  background: var(--paper);
+}
+/* feine Linie, sobald Inhalt unter der Kopfzeile durchläuft (main.ts setzt .scrolled). Als Rahmenbild mit
+   Überstand, damit sie über die ganze Bildbreite reicht, ohne die Seite seitlich scrollbar zu machen. */
+.scrolled .topbar,
+.scrolled .libhead {
+  border-image: linear-gradient(var(--line), var(--line)) 0 0 1 0 / 0 0 1px 0 / 0 100vmax;
+}
 .topbar {
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: 10px;
-  min-height: 48px;
+  min-height: calc(48px + var(--menu-top));
   margin-bottom: 12px;
 }
 .topbar h1 {
@@ -300,7 +321,7 @@ svg.acc {
   stroke: currentColor;
 }
 /* Menüknopf (ui/menu.ts): ein einziges Element, immer oben rechts in der Bildschirmecke, auf Höhe der
-   Kopfzeile; scrollt mit der Seite weg. Die Seiten halten mit .menuslot Platz frei. Das × der offenen Leiste
+   Kopfzeile; bleibt beim Scrollen stehen, wie die Kopfzeile selbst. Die Seiten halten mit .menuslot Platz frei. Das × der offenen Leiste
    steht an genau derselben Stelle. */
 :root {
   --menu-top: max(18px, env(safe-area-inset-top));
@@ -320,6 +341,7 @@ svg.acc {
   margin: 0;
 }
 .iconbtn.menubtn {
+  position: fixed;
   z-index: 40;
 }
 .iconbtn.menubtn[hidden] {
@@ -957,6 +979,7 @@ ul.songs li + li {
   gap: 4px 6px;
   align-items: start;
   margin-bottom: 0;
+  padding-bottom: 6px;
 }
 /* Hochformat: Titel neben Zurück, Häkchen, Stern und Menü; die Infozeile darunter über die volle Breite */
 .songhead .ttl {
@@ -1389,7 +1412,7 @@ ul.songs li + li {
     gap: 6px;
   }
   .songpage .songhead {
-    min-height: 44px;
+    min-height: calc(44px + var(--menu-top));
   }
   .songpage .songhead h1 {
     font-size: 1.2rem;
@@ -1720,7 +1743,7 @@ input:focus-visible + svg.ck {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 48px;
+  min-height: calc(48px + var(--menu-top));
   margin-bottom: 4px;
 }
 .libhead h1 {
