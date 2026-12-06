@@ -17,6 +17,7 @@ export function positionPhrase(n: Note): string {
   if (p === 10) return "hat eine eigene Hilfslinie über den Linien";
   if (p === 11) return "liegt über der ersten Hilfslinie";
   if (p === 12) return "hat zwei Hilfslinien über den Linien";
+  if (p === 13) return "liegt über der zweiten Hilfslinie";
   if (p % 2 === 0) return `liegt auf der ${ORD[p / 2]} Linie`;
   return `liegt im ${ORD[(p - 1) / 2]} Zwischenraum`;
 }
@@ -55,7 +56,8 @@ export const GRIP_TIPS: Record<string, string> = {
   g2: "Griff wie g¹, aber der Daumen nur einen Spalt offen.",
   a2: "Griff wie a¹, aber der Daumen nur einen Spalt offen.",
   h2: "Daumen nur einen Spalt offen, etwas kräftiger blasen.",
-  c3: "Daumen nur einen Spalt offen. Der höchste Ton: kräftig und gleichmäßig blasen.",
+  c3: "Daumen nur einen Spalt offen. Kräftig und gleichmäßig blasen.",
+  d3: "Daumen nur einen Spalt offen, Löcher 1, 3, 4 und 6 zu. Der höchste Ton: kräftig und gleichmäßig blasen.",
   b1: "Ein Gabelgriff: Loch 2 offen, 3 und 4 zu.",
   es1: "Bei Loch 6 nur das große Loch abdecken.",
   cis1: "Bei Loch 7 nur das große Loch abdecken.",

@@ -40,7 +40,7 @@ export const STAGES: { notes: string[]; label?: string }[] = [
   { notes: ["a2", "h2", "c3"], label: "hohe Stammtöne" },
   { notes: ["b1", "es1"], label: "häufigste ♭-Töne" },
   { notes: ["cis1", "gis1", "fis2"], label: "♯-Töne" },
-  { notes: ["es2", "gis2", "b2"], label: "schwierige hohe Griffe" },
+  { notes: ["es2", "gis2", "b2", "d3"], label: "schwierige hohe Griffe" },
 ];
 
 /** neue Töne, die jetzt dran sind: die unbekannten aus der ersten Gruppe, die noch nicht ganz bekannt ist */

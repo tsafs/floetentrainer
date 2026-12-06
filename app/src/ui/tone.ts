@@ -40,7 +40,7 @@ export const toneView: View = (root) => {
   const other = ALL_NOTES.find((m) => m.partner === id);
   const alt = other ? ` Sie wird manchmal auch als ${nameHtml(other.id)} geschrieben, mit demselben Griff.` : "";
 
-  // Nachbarn nach Tonhöhe (in der Grifftabelle nur deren 25 Töne)
+  // Nachbarn nach Tonhöhe (in der Grifftabelle nur deren 26 Töne)
   const order = from === "griffe" ? ALL_NOTES.filter((m) => !m.partner) : ALL_NOTES;
   const k = order.findIndex((m) => m.id === (from === "griffe" ? chartId : id));
   const prev = order[k - 1]?.id;

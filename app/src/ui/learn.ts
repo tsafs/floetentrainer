@@ -20,7 +20,7 @@ import type { Song } from "../songs/model";
 import type { Learn } from "../store/data";
 import { ICON_X, pressGuard, topbar, type Ctx, type View } from "./common";
 
-/** feste senkrechte Ausdehnung des Bands in Zwischenräumen (Platz für c³ und für c¹), wie früher */
+/** feste senkrechte Ausdehnung des Bands in Zwischenräumen (Platz für d³ und für c¹), wie früher */
 const FRAME = { top: -8, bottom: 2.2 };
 /** Dehnung der Notenabstände */
 const STRETCH = 0.9;
@@ -164,7 +164,8 @@ export const learnView: View = (root, ctx) => {
       renderChoose();
     });
     on("plain", () => {
-      l.known = CHART.filter((n) => n.alter === 0).map((n) => n.id);
+      // ohne d³: der schwierigste Griff kommt erst in der letzten Lernstufe dran
+      l.known = CHART.filter((n) => n.alter === 0 && n.id !== "d3").map((n) => n.id);
       ctx.save();
       renderChoose();
     });
