@@ -10,7 +10,7 @@
 import { GLYPHS } from "../music/bravura";
 import { fluteSvg } from "../music/flute";
 import { GRIP_TIPS, introSentence } from "../music/hints";
-import { bandAbc, bandSequence, bandSet, currentNew, recordAnswer, unseenNew, upcomingNew, type AnswerMode } from "../music/learn";
+import { answerKinds, bandAbc, bandSequence, bandSet, currentNew, noteChoices, recordAnswer, unseenNew, upcomingNew, type AnswerKind, type AnswerMode } from "../music/learn";
 import { joinNames, nameHtml, nameText } from "../music/names";
 import { CHART, note } from "../music/notes";
 import { staffRange, staffSvg } from "../music/staff";
@@ -34,13 +34,15 @@ const RANGE = staffRange(CHART.map((n) => n.id));
 
 const r = (v: number) => String(Math.round(v * 1000) / 1000);
 
-type Phase = "choose" | "intro" | "band" | "done";
+type Phase = "choose" | "start" | "intro" | "band" | "done";
 
 interface Run {
   /** Noten des Bands */
   ids: string[];
-  /** Antwortknöpfe */
-  buttons: string[];
+  /** Antwortknöpfe je Note (für jede Note neu gemischt) */
+  choices: string[][];
+  /** Antwortart je Note */
+  kinds: AnswerKind[];
   /** je Note: gleich richtig (true), mit Fehler (false), offen (undefined) */
   ok: (boolean | undefined)[];
   learned: string[];
@@ -51,7 +53,7 @@ function learnOf(ctx: Ctx): Learn {
 }
 
 export const learnView: View = (root, ctx) => {
-  let phase: Phase = ctx.data.learn ? "intro" : "choose";
+  let phase: Phase = ctx.data.learn ? "start" : "choose";
   let run: Run | null = null;
   let timer = 0;
   const cleanups: (() => void)[] = [];
@@ -70,11 +72,61 @@ export const learnView: View = (root, ctx) => {
     return `Als Nächstes: ${joinNames(now)}${next.length ? `, danach ${joinNames(next)}` : ""}. Die übrigen Töne kommen Schritt für Schritt, sobald diese sitzen.`;
   }
 
+  function modeOf(): AnswerMode {
+    return ctx.data.learn?.mode ?? "name";
+  }
+
+  /** Wahl der Antwortart: Namen, Griffe oder abwechselnd */
+  function modeSeg(): string {
+    const m = modeOf();
+    const b = (v: AnswerMode, label: string) => `<button data-mode="${v}" aria-pressed="${m === v}">${label}</button>`;
+    return `<p class="flab">Was möchtest du üben?</p>
+  <div class="seg" role="group" aria-label="Antworten">${b("name", "Namen")}${b("griff", "Griffe")}${b("mix", "Abwechselnd")}</div>`;
+  }
+
+  function bindModeSeg() {
+    root.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const l = learnOf(ctx);
+        const m = b.dataset.mode;
+        if (m === "griff" || m === "mix") l.mode = m;
+        else delete l.mode;
+        ctx.save();
+        root.querySelectorAll("[data-mode]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      }),
+    );
+  }
+
+  // ------------------------------------------------------------ Start: was üben?
+  function renderStart() {
+    const known = learnOf(ctx).known;
+    root.innerHTML = `
+<main class="screen page learnpick" data-phase="start">
+  ${topbar("Töne lernen")}
+  <p class="help" data-testid="pool-info">Du kannst ${known.length} von ${CHART.length} Tönen. ${poolInfo()}</p>
+  ${modeSeg()}
+  <p class="help">Bei „Abwechselnd“ fragt jede Note zufällig nach dem Namen oder nach dem Griff.</p>
+  <div class="spacer"></div>
+  <div class="btnrow">
+    <button class="big" data-act="start">Üben</button>
+    <button class="big alt" data-act="choose">Töne auswählen</button>
+  </div>
+</main>`;
+    bindModeSeg();
+    root.querySelector('[data-act="start"]')!.addEventListener("click", () => {
+      phase = "intro";
+      render();
+    });
+    root.querySelector('[data-act="choose"]')!.addEventListener("click", () => {
+      phase = "choose";
+      render();
+    });
+  }
+
   function renderChoose() {
     const l = learnOf(ctx);
     const known = new Set(l.known);
     const chip = (id: string) => `<button class="chip notechip" data-note="${id}" aria-pressed="${known.has(id)}" aria-label="${nameText(id)}">${nameHtml(id)}</button>`;
-    const mode: AnswerMode = l.mode ?? "name";
     root.innerHTML = `
 <main class="screen page learnpick" data-phase="choose">
   ${topbar("Töne auswählen")}
@@ -88,8 +140,7 @@ export const learnView: View = (root, ctx) => {
   <p class="flab">Halbtöne (mit ♯ oder ♭)</p>
   <div class="chips notechips" data-testid="half-notes">${CHART.filter((n) => n.alter !== 0).map((n) => chip(n.id)).join("")}</div>
   <p class="help" data-testid="pool-info">${poolInfo()}</p>
-  <p class="flab">Antworten</p>
-  <div class="seg" role="group" aria-label="Antworten"><button data-mode="name" aria-pressed="${mode === "name"}">Namen tippen</button><button data-mode="griff" aria-pressed="${mode === "griff"}">Griffe tippen</button></div>
+  ${modeSeg()}
   <div class="spacer"></div>
   <button class="big" data-act="start">Üben</button>
 </main>`;
@@ -106,14 +157,7 @@ export const learnView: View = (root, ctx) => {
         ctx.save();
       }),
     );
-    root.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach((b) =>
-      b.addEventListener("click", () => {
-        l.mode = b.dataset.mode === "griff" ? "griff" : "name";
-        if (l.mode === "name") delete l.mode;
-        ctx.save();
-        root.querySelectorAll("[data-mode]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-      }),
-    );
+    bindModeSeg();
     on("none", () => {
       l.known = [];
       ctx.save();
@@ -144,7 +188,12 @@ export const learnView: View = (root, ctx) => {
     main.querySelector('[data-act="close"]')!.addEventListener("click", (e) => {
       e.stopPropagation();
       if (run && run.ok.some((x) => x !== undefined)) finish();
-      else ctx.go("#/");
+      else {
+        // noch nichts beantwortet: zurück zur Startseite (dort Antwortart und Töne wählen)
+        run = null;
+        phase = "start";
+        render();
+      }
     });
   }
 
@@ -180,21 +229,23 @@ export const learnView: View = (root, ctx) => {
   function newRun(): Run {
     const l = learnOf(ctx);
     const set = bandSet(l.known, l.streak, Math.random);
-    const ids = bandSequence(set.inBand, l.known, Math.random);
-    return { ids, buttons: set.buttons, ok: [], learned: [] };
+    const ids = bandSequence(set.inBand, l.known, Math.random, undefined, set.extra);
+    const choices = ids.map((id) => noteChoices(id, set.inBand, Math.random));
+    return { ids, choices, kinds: answerKinds(l.mode ?? "name", ids.length, Math.random), ok: [], learned: [] };
   }
 
   function renderBand() {
     run ??= newRun();
     const R = run;
-    const mode: AnswerMode = learnOf(ctx).mode ?? "name";
     const song: Song = parseAbc(bandAbc(R.ids)).tunes[0].song;
-    const btn = (id: string) =>
-      mode === "griff"
+    const kindAt = (k: number): AnswerKind => R.kinds[Math.min(k, R.kinds.length - 1)] ?? "name";
+    const question = (k: number) => (kindAt(k) === "griff" ? "Tippe den Griff der Note an der Marke." : "Tippe den Namen der Note an der Marke.");
+    const btn = (id: string, kind: AnswerKind) =>
+      kind === "griff"
         ? `<button data-choice="${id}" aria-label="Griff ${nameText(id)}">${fluteSvg(note(id).fingering, `Griff ${nameText(id)}`)}</button>`
         : `<button data-choice="${id}" aria-label="${nameText(id)}">${nameHtml(id)}</button>`;
     root.innerHTML = `
-<main class="screen fit prac band learnband" data-step="band" data-i="0">
+<main class="screen fit prac band learnband${new Set(R.kinds).size > 1 ? " mix" : ""}" data-step="band" data-i="0">
   ${header("", 0)}
   <div class="stage">
     <div class="bandview" role="img" aria-label="Notenband">
@@ -203,10 +254,10 @@ export const learnView: View = (root, ctx) => {
       <svg class="bandhead" aria-hidden="true"></svg>
       <i class="bandmark" aria-hidden="true"></i>
     </div>
-    <p class="q" aria-live="polite" data-testid="band-q">${mode === "griff" ? "Tippe den Griff der Note an der Marke." : "Tippe den Namen der Note an der Marke."}</p>
+    <p class="q" aria-live="polite" data-testid="band-q"></p>
   </div>
   <div class="answer">
-    <div class="btns${mode === "griff" ? " fing" : ""} bandbtns" data-testid="band-buttons">${R.buttons.map(btn).join("")}</div>
+    <div class="btns bandbtns" data-testid="band-buttons"></div>
   </div>
 </main>`;
     const main = root.querySelector("main")!;
@@ -219,6 +270,8 @@ export const learnView: View = (root, ctx) => {
     const q = main.querySelector<HTMLElement>(".q")!;
     const count = main.querySelector<HTMLElement>('[data-testid="count"]')!;
     const barI = main.querySelector<HTMLElement>(".bar i")!;
+    const btnBox = main.querySelector<HTMLElement>(".bandbtns")!;
+    let shown = "";
     let score: Score | null = null;
     let markX = 0;
     let lastW = 0;
@@ -284,7 +337,31 @@ export const learnView: View = (root, ctx) => {
       main.dataset.i = String(k);
       main.dataset.note = R.ids[k] ?? "";
       count.textContent = `${Math.min(k, R.ids.length)} von ${R.ids.length}`;
+      if (k < R.ids.length) showButtons(k);
       barI.style.width = `${Math.round((k / R.ids.length) * 100)}%`;
+    }
+
+    /** Antwortknöpfe und Frage für Note k (nur neu aufbauen, wenn sich etwas ändert) */
+    function showButtons(k: number) {
+      const kind = kindAt(k);
+      const choices = R.choices[k] ?? R.choices[0];
+      const key = kind + ":" + choices.join(",");
+      if (!q.classList.contains("warn")) q.textContent = question(k);
+      if (key === shown) return;
+      shown = key;
+      btnBox.classList.toggle("fing", kind === "griff");
+      btnBox.innerHTML = choices.map((id) => btn(id, kind)).join("");
+      btnBox.querySelectorAll<HTMLButtonElement>("[data-choice]").forEach((b) => {
+        b.addEventListener("pointerdown", (e) => {
+          // schon beim Antippen auslösen: schnelles Tippen hintereinander geht so ohne Verzögerung
+          e.preventDefault();
+          answer(b.dataset.choice!, b);
+        });
+        // Tastatur und Bildschirmleser (ohne Zeiger)
+        b.addEventListener("click", (e) => {
+          if ((e as MouseEvent).detail === 0) answer(b.dataset.choice!, b);
+        });
+      });
     }
 
     /**
@@ -311,7 +388,7 @@ export const learnView: View = (root, ctx) => {
         }
         el(cur)?.classList.add("miss");
         flash(b, "tap-err");
-        q.innerHTML = `Nicht ganz – das war ${mode === "griff" ? "der Griff für " : ""}${nameHtml(id)}.`;
+        q.innerHTML = `Nicht ganz – das war ${kindAt(cur) === "griff" ? "der Griff für " : ""}${nameHtml(id)}.`;
         q.classList.add("warn");
         return;
       }
@@ -325,7 +402,6 @@ export const learnView: View = (root, ctx) => {
       e?.classList.add(R.ok[cur] ? "hit" : "miss");
       flash(b, "tap-ok");
       q.classList.remove("warn");
-      q.textContent = mode === "griff" ? "Tippe den Griff der Note an der Marke." : "Tippe den Namen der Note an der Marke.";
       wrongHere = false;
       cur++;
       if (cur >= R.ids.length) {
@@ -335,20 +411,6 @@ export const learnView: View = (root, ctx) => {
       }
       setCur(cur);
     }
-
-    main.querySelectorAll<HTMLButtonElement>("[data-choice]").forEach((b) =>
-      b.addEventListener("pointerdown", (e) => {
-        // schon beim Antippen auslösen: schnelles Tippen hintereinander geht so ohne Verzögerung
-        e.preventDefault();
-        answer(b.dataset.choice!, b);
-      }),
-    );
-    // Tastatur und Bildschirmleser (ohne Zeiger)
-    main.querySelectorAll<HTMLButtonElement>("[data-choice]").forEach((b) =>
-      b.addEventListener("click", (e) => {
-        if ((e as MouseEvent).detail === 0) answer(b.dataset.choice!, b);
-      }),
-    );
 
     draw();
     const onResize = () => {
@@ -412,6 +474,7 @@ export const learnView: View = (root, ctx) => {
   function render() {
     cleanup();
     if (phase === "choose") return renderChoose();
+    if (phase === "start") return renderStart();
     if (phase === "done") return renderDone();
     if (phase === "intro") {
       // erst die neuen Töne der Gruppe vorstellen, die noch nie dran waren; dann das Band
@@ -427,7 +490,7 @@ export const learnView: View = (root, ctx) => {
   // Für automatische Tests: das Band mit einer festen Notenfolge
   (window as unknown as { __learnBand: unknown }).__learnBand = (ids: string[], buttons: string[]) => {
     cleanup();
-    run = { ids, buttons, ok: [], learned: [] };
+    run = { ids, choices: ids.map(() => buttons), kinds: answerKinds(learnOf(ctx).mode ?? "name", ids.length, Math.random), ok: [], learned: [] };
     phase = "band";
     renderBand();
   };

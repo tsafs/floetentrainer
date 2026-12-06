@@ -8,17 +8,22 @@
 
 import { CHART, note } from "./notes";
 
-/** Antworten: Namen oder Griffbilder */
-export type AnswerMode = "name" | "griff";
+/** Antworten: Namen, Griffbilder oder beides abwechselnd (je Note zufällig) */
+export type AnswerMode = "name" | "griff" | "mix";
+/** Art der Antwort an einer einzelnen Note */
+export type AnswerKind = "name" | "griff";
 
 /** so oft hintereinander richtig, dann gilt ein Ton als gelernt */
 export const LEARNED_STREAK = 5;
 /** Noten je Band */
 export const BAND_NOTES = 32;
-/** höchstens so viele verschiedene Töne (= Antwortknöpfe) je Band */
+/** höchstens so viele verschiedene Töne als Kern eines Bands */
 export const BAND_SET_MAX = 7;
-/** mindestens so viele Antwortknöpfe */
-export const BAND_SET_MIN = 4;
+/** so viele Antwortknöpfe je Note (wenn genug Töne in der Nähe sind), mindestens CHOICES_MIN */
+export const CHOICES = 6;
+export const CHOICES_MIN = 4;
+/** Gewicht eines Tons außerhalb des Kerns in der Notenfolge (relativ zu einem Kernton) */
+const EXTRA_WEIGHT = 0.18;
 
 /**
  * Reihenfolge, in der neue Töne dazukommen – die Lernstufen der früheren App (ohne die anderen
@@ -66,11 +71,11 @@ export function unseenNew(known: string[], streak: Record<string, number>): stri
 }
 
 /**
- * Töne eines Bands (= Antwortknöpfe): die neuen der aktuellen Gruppe und bekannte zur Wiederholung, zuerst die
- * unsichersten und die benachbarten, höchstens BAND_SET_MAX; fehlen Töne für BAND_SET_MIN Knöpfe, kommen die
- * nächstgelegenen Töne der Grifftabelle als Auswahl dazu (sie stehen dann nicht im Band). Nach Tonhöhe.
+ * Töne eines Bands: der Kern sind die neuen der aktuellen Gruppe und bekannte zur Wiederholung, zuerst die
+ * unsichersten und die benachbarten, höchstens BAND_SET_MAX. Dazu die übrigen bekannten Töne als „extra“: sie
+ * tauchen ab und zu im Band auf, damit nicht immer nur dieselben Töne drankommen. Beides nach Tonhöhe.
  */
-export function bandSet(known: string[], streak: Record<string, number>, rng: () => number): { inBand: string[]; buttons: string[] } {
+export function bandSet(known: string[], streak: Record<string, number>, rng: () => number): { inBand: string[]; extra: string[] } {
   const order = CHART.map((n) => n.id);
   const now = currentNew(known);
   const k = known.filter((id) => !now.includes(id));
@@ -83,33 +88,78 @@ export function bandSet(known: string[], streak: Record<string, number>, rng: ()
     const review = [...k].sort((a, b) => (streak[a] ?? 0) - (streak[b] ?? 0) + (Math.abs(note(a).midi - center) - Math.abs(note(b).midi - center)) / 6 + (rng() - 0.5));
     inBand = [...now, ...review.slice(0, Math.max(0, BAND_SET_MAX - now.length))];
   }
-  const buttons = [...inBand];
-  const t = inBand.reduce((sum, id) => sum + note(id).midi, 0) / inBand.length;
-  for (const c of [...CHART].sort((a, b) => Math.abs(a.midi - t) - Math.abs(b.midi - t))) {
-    if (buttons.length >= BAND_SET_MIN) break;
-    if (!buttons.includes(c.id)) buttons.push(c.id);
-  }
   const byPitch = (ids: string[]) => order.filter((id) => ids.includes(id));
-  return { inBand: byPitch(inBand), buttons: byPitch(buttons) };
+  return { inBand: byPitch(inBand), extra: byPitch(k.filter((id) => !inBand.includes(id))) };
+}
+
+/**
+ * Antwortknöpfe für eine Note: der richtige Ton und falsche Möglichkeiten – bevorzugt Töne des Bands, dazu
+ * immer wieder andere Töne der Grifftabelle in der Nähe, damit sich die Auswahl nicht auswendig lernen lässt.
+ * In zufälliger Reihenfolge, für jede Note neu.
+ */
+export function noteChoices(want: string, inBand: string[], rng: () => number, n = CHOICES): string[] {
+  const w0 = note(want).midi;
+  const pool = CHART.filter((c) => c.id !== want && Math.abs(c.midi - w0) <= 9).map((c) => ({
+    id: c.id,
+    w: (inBand.includes(c.id) ? 3 : 1) / (1 + Math.abs(c.midi - w0) / 6),
+  }));
+  const out = [want];
+  while (out.length < n && pool.length) {
+    const sum = pool.reduce((a, p) => a + p.w, 0);
+    let r = rng() * sum;
+    let i = pool.length - 1;
+    for (let j = 0; j < pool.length; j++) {
+      r -= pool[j].w;
+      if (r <= 0) {
+        i = j;
+        break;
+      }
+    }
+    out.push(pool[i].id);
+    pool.splice(i, 1);
+  }
+  return shuffle(out, rng);
+}
+
+/** Antwortart je Note: bei „abwechselnd“ zufällig, aber höchstens dreimal dieselbe hintereinander */
+export function answerKinds(mode: AnswerMode, n: number, rng: () => number): AnswerKind[] {
+  if (mode !== "mix") return Array(n).fill(mode);
+  const out: AnswerKind[] = [];
+  for (let i = 0; i < n; i++) {
+    const run3 = i >= 3 && out[i - 1] === out[i - 2] && out[i - 2] === out[i - 3];
+    out.push(run3 ? (out[i - 1] === "name" ? "griff" : "name") : rng() < 0.5 ? "name" : "griff");
+  }
+  return out;
+}
+
+function shuffle<T>(a: T[], rng: () => number): T[] {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
 }
 
 /**
  * Notenfolge eines Bands: melodisch (meist Nachbartöne, oft Terzen, selten größere Sprünge), nie derselbe Ton
- * zweimal direkt hintereinander, neue Töne öfter als bekannte; jeder Ton des Bands kommt vor.
+ * zweimal direkt hintereinander, neue Töne öfter als bekannte; jeder Ton des Kerns kommt vor. Töne aus extra
+ * kommen nur ab und zu dazu.
  */
-export function bandSequence(inBand: string[], known: string[], rng: () => number, n = BAND_NOTES): string[] {
-  if (inBand.length === 1) return Array(n).fill(inBand[0]);
-  const idx = new Map(inBand.map((id, i) => [id, i]));
+export function bandSequence(inBand: string[], known: string[], rng: () => number, n = BAND_NOTES, extra: string[] = []): string[] {
+  if (inBand.length === 1 && !extra.length) return Array(n).fill(inBand[0]);
+  const all = CHART.map((c) => c.id).filter((id) => inBand.includes(id) || extra.includes(id));
+  const idx = new Map(all.map((id, i) => [id, i]));
   const isNew = (id: string) => !known.includes(id);
   const out: string[] = [];
   let cur = inBand.find(isNew) ?? inBand[0];
   out.push(cur);
   while (out.length < n) {
     const ci = idx.get(cur)!;
-    const cands = inBand.filter((id) => id !== cur);
+    const cands = all.filter((id) => id !== cur);
     const w = cands.map((id) => {
       const d = Math.abs(idx.get(id)! - ci);
       const near = d === 1 ? 4 : d === 2 ? 2 : 0.7;
+      if (!inBand.includes(id)) return near * EXTRA_WEIGHT;
       const seen = out.filter((x) => x === id).length;
       return near * (isNew(id) ? 1.6 : 1) * (seen === 0 ? 3 : 1);
     });
