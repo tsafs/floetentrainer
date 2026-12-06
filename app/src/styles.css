@@ -278,6 +278,10 @@ svg.acc {
 
 /* Kopfzeilen (Titel, Zurück, Platz für den Menüknopf) bleiben beim Scrollen oben stehen. Sie beginnen am
    oberen Rand des Bildes, damit darunter durchlaufender Inhalt nicht über ihnen hervorschaut. */
+/* Hinscrollen (scrollIntoView, Tab) soll nichts unter der stehenbleibenden Kopfzeile verstecken */
+html {
+  scroll-padding-top: calc(48px + var(--menu-top));
+}
 .topbar,
 .libhead {
   position: sticky;
@@ -975,6 +979,7 @@ ul.songs li + li {
   gap: 4px 6px;
   align-items: start;
   margin-bottom: 0;
+  padding-bottom: 6px;
 }
 /* Hochformat: Titel neben Zurück, Häkchen, Stern und Menü; die Infozeile darunter über die volle Breite */
 .songhead .ttl {

@@ -670,7 +670,9 @@ export const songView: View = (root, ctx) => {
     const vw = document.documentElement.clientWidth;
     const left = Math.max(8, Math.min(vw - cw - 8, r.left + r.width / 2 - cw / 2));
     const above = r.top - ch - 14;
-    const top = above >= 8 ? above : Math.min(window.innerHeight - ch - 8, r.bottom + 14);
+    // nicht unter die stehenbleibende Kopfzeile schieben
+    const minTop = (document.querySelector(".songhead")?.getBoundingClientRect().bottom ?? 0) + 8;
+    const top = above >= minTop ? above : Math.min(window.innerHeight - ch - 8, r.bottom + 14);
     gripCard.style.left = `${left}px`;
     gripCard.style.top = `${top}px`;
   };
