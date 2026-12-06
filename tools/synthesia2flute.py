@@ -6,21 +6,20 @@ Ablauf:
   2. Schwarze Tasten erkennen, daraus Tastenbreite und Tonnamen (2er-/3er-Gruppen) ableiten.
   3. Je Bild prüfen, welche Tasten farbig leuchten; Farben in zwei Gruppen teilen (zwei Hände),
      die Gruppe mit den höheren Tönen ist die rechte Hand.
-  4. Tempo schätzen und auf Sechzehntel runden.
+  4. Grundschlag verfolgen (auch bei schwankendem Tempo), Swing erkennen, auf das Raster runden.
   5. Melodie = oberster Ton der rechten Hand; in Tonart mit wenig Vorzeichen und in den Umfang
      der Sopranflöte (notiert c¹–d³) verschieben.
   6. Ausgabe: MusicXML (Melodie, für die App), MIDI (beide Hände, roh) und optional SVG-Vorschau.
 
 Beispiel:
   python3 tools/synthesia2flute.py video.mp4 --out zokuse --title "Zokuse" --composer "iwamizu"
-Wichtige Optionen: --start/--end (Sekunden, Vor- und Abspann weglassen), --bpm, --time 3/4,
+Wichtige Optionen: --start/--end (Sekunden, Vor- und Abspann weglassen), --bpm, --time 3/4, --swing,
 --shift (Halbtöne statt automatischer Wahl), --debug (Kontrollbilder).
 """
 from __future__ import annotations
 
 import argparse
 import math
-import os
 import sys
 from dataclasses import dataclass
 
@@ -135,78 +134,55 @@ def find_keyboard(med, lowest_hint=None, kb_top=None, kb_bottom=None):
 
     # schwarze Tasten: dunkle Strecken in der Zeile y_black (über einige Zeilen gemittelt)
     band = gray[max(kb_top, y_black - 3): y_black + 4].mean(axis=0)
-    dark = band < 90
-    segs, inseg = [], False
-    for x, d in enumerate(dark):
-        if d and not inseg:
-            s, inseg = x, True
-        elif not d and inseg:
-            segs.append((s, x - 1)); inseg = False
-    if inseg:
-        segs.append((s, w - 1))
+    segs = runs_of(band < 90)
     widths = np.array([b - a + 1 for a, b in segs])
     if len(widths) < 5:
         sys.exit("Zu wenige schwarze Tasten erkannt. --kb-top/--kb-bottom prüfen.")
-    mw = np.median(widths)
+    mw = np.percentile(widths, 75)  # dünne Trennlinien zwischen weißen Tasten sind viel schmaler
     segs = [sg for sg, wd in zip(segs, widths) if 0.5 * mw <= wd <= 1.8 * mw]
-    centers = np.array([(a + b) / 2 for a, b in segs])
-    gaps = np.diff(centers)
-    small = np.median(gaps[gaps < np.percentile(gaps, 60) * 1.3])  # Abstand innerhalb einer Gruppe ≈ 1 weiße Taste
-    wk = small  # Breite einer weißen Taste
-    # Gruppen bilden: großer Abstand (≈2 weiße) trennt Gruppen
-    groups, cur = [], [0]
-    for i, g in enumerate(gaps):
-        if g > 1.5 * wk:
-            groups.append(cur); cur = [i + 1]
-        else:
-            cur.append(i + 1)
-    groups.append(cur)
-    # Weiße-Tasten-Index der Grenze, auf der jede schwarze Taste sitzt (0 = Grenze C|D einer Oktave)
-    # In einer Oktave: C#=Grenze 0 (C|D), D#=1 (D|E), F#=3 (F|G), G#=4, A#=5
-    # Gruppe mit 2 -> C#,D#; mit 3 -> F#,G#,A#. Randgruppen können abgeschnitten sein -> über Abstände lösen.
-    bounds = []  # (x, white_boundary_index, pitch_class)
-    # Referenz: erste vollständige Gruppe suchen
-    ref = None
-    for gi, g in enumerate(groups):
-        if len(g) in (2, 3) and 0 < gi < len(groups) - 1:
-            ref = gi; break
-    if ref is None:
-        ref = next(gi for gi, g in enumerate(groups) if len(g) in (2, 3))
-    # Von der Referenz aus jede schwarze Taste mit ihrem Abstand in weißen Tasten einordnen
-    ref_first = groups[ref][0]
-    ref_bound = 0 if len(groups[ref]) == 2 else 3  # Grenzindex innerhalb der Oktave
-    for i, x in enumerate(centers):
-        d = round((x - centers[ref_first]) / wk)
-        b = ref_bound + d  # Grenzindex relativ zur Oktave der Referenz
-        bounds.append((x, b))
-    # lineare Anpassung x = x0 + wk*b  (Grenzen liegen gleichmäßig)
-    bx = np.array([b for _, b in bounds], float)
-    xx = np.array([x for x, _ in bounds], float)
-    A = np.vstack([np.ones_like(bx), bx]).T
-    x0, wk = np.linalg.lstsq(A, xx, rcond=None)[0]
-    # Weiße Tasten: Index i (0 = C der Referenzoktave) hat Mitte x0 + wk*(i - 0.5)
-    #   Grenze b liegt zwischen weißer Taste b und b+1, also Mitte weißer Taste i = x0 + wk*(i-1) + wk/2
+    mw = np.median([b - a + 1 for a, b in segs])
+    blacks = np.array([(a + b) / 2 for a, b in segs])
+
+    # weiße Tasten: Trennlinien unterhalb der schwarzen Tasten
+    wband = gray[y_white - 5: y_white + 6].mean(axis=0)
+    seps = np.array([(a + b) / 2 for a, b in runs_of(wband < 0.75 * np.median(wband))])
+    if len(seps) >= 10:
+        wk = np.median(np.diff(seps))
+        # nur regelmäßige Trennlinien behalten
+        seps = seps[np.concatenate([[True], np.abs(np.diff(seps) / wk - np.round(np.diff(seps) / wk)) < 0.25])]
+        # genaue Breite und Lage per Ausgleichsgerade (Median allein rundet auf ganze Pixel)
+        idx = np.concatenate([[0], np.cumsum(np.round(np.diff(seps) / wk))])  # Schritt für Schritt zählen
+        x0, wk = np.polyfit(idx, seps, 1)[::-1]
+    else:
+        # keine Trennlinien sichtbar: Tastenbreite aus Abständen gleicher schwarzer Tasten (eine Oktave = 7 weiße)
+        if len(blacks) < 6:
+            sys.exit("Klaviatur nicht erkannt.")
+        wk = np.median(blacks[5:] - blacks[:-5]) / 7
+        x0 = blacks[0]
+    # Index der weißen Tasten-Grenze unter jeder schwarzen Taste (Grenze j liegt zwischen weißer j und j+1)
+    bidx = [int(np.floor((x - x0) / wk + 0.5)) for x in blacks]
+    has = set(bidx)
+    # Grenzen in einer Oktave ab C: C|D, D|E, -, F|G, G|A, A|H, -  ->  Muster 1101110
+    pat = [1, 1, 0, 1, 1, 1, 0]
+    lo, hi = min(bidx) - 1, max(bidx) + 1
+    best_o = max(range(7), key=lambda o: sum((1 if j in has else 0) == pat[(j - o) % 7] for j in range(lo, hi + 1)))
+    # weiße Taste mit Index i liegt zwischen Grenze i-1 und i; Taste i = C, wenn (i - best_o) % 7 == 0
     white_steps = [0, 2, 4, 5, 7, 9, 11]
-    # Oktave der Referenz festlegen: Anzahl Oktaven links davon
-    n_white = int(round(w / wk))
-    first_white = int(math.floor((0 - (x0 - wk / 2)) / wk))
-    # Hinweis zur Lage: bei voller Tastatur (≈52 weiße) ist die tiefste Taste A0
-    xs = {}
-    if lowest_hint is not None:
-        ref_octave_midi = None
-    # Referenz-C = MIDI 60 vorläufig; später nach Tastenzahl korrigieren
+    black_of_bound = {0: 1, 1: 3, 3: 6, 4: 8, 5: 10}
     ref_c = 60
-    for i in range(first_white - 1, first_white + n_white + 2):
-        cx = x0 + wk * (i - 1) + wk / 2
-        if cx < wk * 0.3 or cx > w - wk * 0.3:
+    xs = {}
+    first = int(np.floor((0 - x0) / wk))
+    last = int(np.ceil((w - x0) / wk)) + 1
+    for i in range(first, last + 1):
+        cx = x0 + wk * (i - 0.5)
+        if cx < wk * 0.25 or cx > w - wk * 0.25:
             continue
-        octv, step = divmod(i, 7)
+        octv, step = divmod(i - best_o, 7)
         xs[ref_c + 12 * octv + white_steps[step]] = cx
-    black_map = {0: 1, 1: 3, 3: 6, 4: 8, 5: 10}
-    for x, b in bounds:
-        octv, bb = divmod(b, 7)
-        if bb in black_map:
-            xs[ref_c + 12 * octv + black_map[bb]] = x
+    for x, j in zip(blacks, bidx):
+        octv, bb = divmod(j - best_o, 7)
+        if bb in black_of_bound:
+            xs[ref_c + 12 * octv + black_of_bound[bb]] = x
     # Oktavlage: tiefste sichtbare Taste
     low = min(xs)
     n_keys = len(xs)
@@ -227,6 +203,18 @@ def find_keyboard(med, lowest_hint=None, kb_top=None, kb_bottom=None):
     xs = {m + shift: x for m, x in xs.items()}
     return Keyboard(kb_top, kb_bottom, y_white, y_black, dict(sorted(xs.items())),
                     max(1, int(mw * 0.25)), max(1, int(wk * 0.2)))
+
+
+def runs_of(mask):
+    out, start = [], None
+    for x, v in enumerate(mask):
+        if v and start is None:
+            start = x
+        elif not v and start is not None:
+            out.append((start, x - 1)); start = None
+    if start is not None:
+        out.append((start, len(mask) - 1))
+    return out
 
 
 # ---------------------------------------------------------------- Tasten auslesen
@@ -295,45 +283,60 @@ def to_notes(midis, times, hands, min_frames=2):
 
 # ---------------------------------------------------------------- Tempo und Raster
 
-def estimate_tempo(notes, bpm_hint=None):
-    ons = np.array(sorted(n.on for n in notes))
-    t0 = ons[0]
-    def score(bpm, phase):
-        q = 60 / bpm / 2  # Achtel
-        r = ((ons - t0 - phase) / q) % 1
-        dist = np.minimum(r, 1 - r)
-        return np.mean(np.exp(-(dist ** 2) / (2 * 0.08 ** 2)))
-    cands = [bpm_hint] if bpm_hint else list(np.arange(50, 170, 0.25))
-    best = (-1, None, None)
-    for bpm in cands:
-        q = 60 / bpm / 2
-        for phase in np.linspace(0, q, 12, endpoint=False):
-            s = score(bpm, phase)
-            # leichte Bevorzugung ruhiger Tempi, damit nicht das Doppelte gewinnt
-            s_adj = s - 0.0005 * max(0, bpm - 100)
-            if s_adj > best[0]:
-                best = (s_adj, bpm, phase)
-    _, bpm, phase = best
-    if not bpm_hint:  # verfeinern
-        for b in np.arange(bpm - 0.3, bpm + 0.3, 0.02):
-            q = 60 / b / 2
-            for phase2 in np.linspace(0, q, 24, endpoint=False):
-                s = score(b, phase2) - 0.0005 * max(0, b - 100)
-                if s > best[0]:
-                    best = (s, b, phase2)
-        _, bpm, phase = best
-    return bpm, t0 + phase
+def track_beats(notes, bpm_hint=None):
+    """Grundschlag aus den Tönen verfolgen (frei gespielte Aufnahmen schwanken im Tempo)."""
+    import librosa
+    sr = 100
+    env = np.zeros(int(max(n.off for n in notes) * sr) + 100)
+    for n in notes:  # Begleitung (linke Hand) trägt den Schlag stärker
+        env[int(n.on * sr)] += 2.0 if n.hand == 0 else 1.5
+    env = np.convolve(env, np.hanning(7), "same")
+    _, beats = librosa.beat.beat_track(onset_envelope=env, sr=sr, hop_length=1, start_bpm=bpm_hint or 80,
+                                       tightness=1600, units="time")
+    return np.asarray(beats, float)
 
 
-def quantize(notes, bpm, t0, div=4):
-    """Zeit -> Rasterpunkte (div je Viertel)."""
-    q = 60 / bpm / div
-    out = []
-    for n in notes:
-        a = round((n.on - t0) / q)
-        b = max(a + 1, round((n.off - t0) / q))
-        out.append((n.pitch, a, b, n.hand))
-    return out
+def beat_pos(t, beats):
+    """Zeit -> Position in Schlägen, an den Rändern linear fortgesetzt."""
+    t = np.asarray(t, float)
+    pos = np.interp(t, beats, np.arange(len(beats)))
+    d0, d1 = beats[1] - beats[0], beats[-1] - beats[-2]
+    pos = np.where(t < beats[0], (t - beats[0]) / d0, pos)
+    return np.where(t > beats[-1], len(beats) - 1 + (t - beats[-1]) / d1, pos)
+
+
+def detect_swing(notes, beats):
+    """Liegen die Zwischentöne bei 1/3 und 5/6 des Schlags (Swing-Sechzehntel) statt bei 1/4 und 3/4?"""
+    f = beat_pos([n.on for n in notes], beats) % 1
+    near = lambda c: np.mean(np.abs(((f - c + 0.5) % 1) - 0.5) < 0.06)
+    straight = near(0.25) + near(0.75)
+    swung = near(1 / 3) + near(5 / 6)
+    return swung > 1.3 * straight
+
+
+SWING_MAP = [0, 1, 1, 2, 3, 3]  # Sechstel des Schlags -> Viertel des Schlags (lang-kurz wird gerade notiert)
+
+
+def quantize_beats(notes, beats, swing):
+    """Töne -> Raster in Vierteln eines Schlags."""
+    def grid(t):
+        p = beat_pos(t, beats)
+        if swing:
+            k = np.round(p * 6).astype(int)
+            return (k // 6) * 4 + np.array(SWING_MAP)[k % 6]
+        return np.round(p * 4).astype(int)
+    on = grid([n.on for n in notes])
+    off = grid([n.off for n in notes])
+    return [(n.pitch, int(a), int(max(a + 1, b)), n.hand) for n, a, b in zip(notes, on, off)]
+
+
+def find_downbeat(qnotes, measure):
+    """Taktanfang: dort, wo die tiefen, langen Töne der linken Hand am häufigsten beginnen."""
+    w = np.zeros(measure)
+    for p, a, b, h in qnotes:
+        if h == 0:
+            w[a % measure] += (b - a) * (1 + (60 - min(p, 60)) / 12)
+    return int(np.argmax(w))
 
 
 # ---------------------------------------------------------------- Melodie und Tonart
@@ -390,19 +393,45 @@ def fold_into_range(p):
 
 # ---------------------------------------------------------------- Ausgabe
 
-def write_musicxml(mel, shift, fifths, bpm, time_sig, title, composer, path, div=4):
-    from music21 import stream, note, meter, key, tempo, metadata, duration
+LETTERS = "CDEFGAB"
+SEMIS = [0, 2, 4, 5, 7, 9, 11]
+
+
+def spell(midi, fifths):
+    """Tonname passend zur Tonart: (Stammton, Vorzeichen, Oktave); Fremdtöne mit ♯ in Kreuz-, ♭ in Be-Tonarten."""
+    sig = {}
+    order = "FCGDAEB"
+    for l in (order[:fifths] if fifths > 0 else order[::-1][:-fifths]):
+        sig[l] = 1 if fifths > 0 else -1
+    pc, octv = midi % 12, midi // 12 - 1
+    for i, l in enumerate(LETTERS):  # leitereigen?
+        alt = sig.get(l, 0)
+        if (SEMIS[i] + alt) % 12 == pc:
+            return l, alt, octv - ((SEMIS[i] + alt) - pc) // 12
+    for alt in ((0, 1, -1) if fifths >= 0 else (0, -1, 1)):  # sonst Auflösungszeichen, dann ♯ bzw. ♭
+        for i, l in enumerate(LETTERS):
+            if (SEMIS[i] + alt) % 12 == pc:
+                return l, alt, octv - ((SEMIS[i] + alt) - pc) // 12
+    raise ValueError(midi)
+
+
+def write_musicxml(mel, shift, fifths, bpm, time_sig, title, composer, path, div, start, swing=False):
+    """mel: (midi, Anfang, Ende) im Raster mit `div` Einheiten je Viertel; `start` = Rasterpunkt des ersten Taktanfangs."""
+    from music21 import stream, note, meter, key, tempo, metadata, duration, pitch, expressions
 
     s = stream.Part()
     s.append(meter.TimeSignature(time_sig))
     s.append(key.KeySignature(fifths))
     s.append(tempo.MetronomeMark(number=round(bpm)))
-    pos = mel[0][1] - (mel[0][1] % (div * 4 * int(time_sig.split('/')[0]) // int(time_sig.split('/')[1])))
-    # Auftakt: auf Taktanfang zurückrunden, davor Pausen
+    if swing:
+        s.append(expressions.TextExpression("Swing"))
+    pos = start
     for p, a, b in mel:
         if a > pos:
             r = note.Rest(); r.duration = duration.Duration((a - pos) / div); s.append(r)
-        n = note.Note(fold_into_range(p + shift))
+        step, alt, octv = spell(fold_into_range(p + shift), fifths)
+        n = note.Note()
+        n.pitch = pitch.Pitch(step=step, octave=octv, accidental=alt if alt else None)
         n.duration = duration.Duration((b - a) / div)
         s.append(n)
         pos = b
@@ -411,12 +440,6 @@ def write_musicxml(mel, shift, fifths, bpm, time_sig, title, composer, path, div
     s.partName = "Sopranflöte"
     sc.insert(0, s)
     sc = sc.makeNotation()
-    # Tonnamen passend zur Tonart schreiben (b statt # in Be-Tonarten)
-    for n in sc.recurse().notes:
-        if fifths < 0 and n.pitch.accidental is not None and n.pitch.accidental.alter == 1:
-            n.pitch = n.pitch.getEnharmonic()
-        elif fifths > 0 and n.pitch.accidental is not None and n.pitch.accidental.alter == -1:
-            n.pitch = n.pitch.getEnharmonic()
     sc.write("musicxml", fp=path)
 
 
@@ -470,6 +493,8 @@ def main():
     ap.add_argument("--diff", type=int, default=60, help="Mindest-Farbabstand zur ruhenden Taste")
     ap.add_argument("--kb-top", type=int); ap.add_argument("--kb-bottom", type=int)
     ap.add_argument("--lowest", type=int, help="MIDI-Nummer der tiefsten sichtbaren Taste (nur für die Oktavlage)")
+    ap.add_argument("--swing", choices=["auto", "ja", "nein"], default="auto")
+    ap.add_argument("--no-double", action="store_true", help="bei Swing nicht als Achtel im doppelten Tempo notieren")
     ap.add_argument("--debug", action="store_true")
     a = ap.parse_args()
 
@@ -485,9 +510,20 @@ def main():
         print("Warnung: beide Hände haben fast dieselbe Farbe – Trennung unsicher.")
     notes = to_notes(midis, times, hands)
     print(f"{len(notes)} Töne erkannt ({sum(n.hand == 1 for n in notes)} rechts, {sum(n.hand == 0 for n in notes)} links)")
-    bpm, t0 = estimate_tempo(notes, a.bpm)
-    print(f"Tempo ≈ {bpm:.1f} Viertel/min")
-    q = quantize(notes, bpm, t0)
+    beats = track_beats(notes, a.bpm)
+    swing = detect_swing(notes, beats) if a.swing == "auto" else a.swing == "ja"
+    bpm = 60 / np.median(np.diff(beats))
+    q = quantize_beats(notes, beats, swing)  # Raster: 4 je verfolgtem Schlag
+    div = 4
+    if swing and not a.no_double:  # Swing-Sechzehntel werden als Swing-Achtel im doppelten Tempo notiert
+        bpm *= 2
+        div = 2
+    num, den = (int(x) for x in a.time.split("/"))
+    measure = div * 4 * num // den
+    first = min(x[1] for x in q)
+    start = first - ((first - find_downbeat(q, measure)) % measure)
+    print(f"Tempo ≈ {bpm:.0f} Viertel/min ({'Swing' if swing else 'gerade'}), Schwankung "
+          f"{60 / np.diff(beats).max():.0f}–{60 / np.diff(beats).min():.0f} Schläge/min")
     mel = melody_line(q, 1 if a.hand == "rechts" else 0)
     tonic = detect_key([n for n in q])
     shift, (outside, fifths_abs, _) = choose_shift(mel, tonic, a.shift)
@@ -496,7 +532,7 @@ def main():
     print(f"Tonart Original ≈ {names[tonic]}-Dur (oder parallel Moll); für Flöte um {shift:+d} Halbtöne -> "
           f"{names[(tonic + shift) % 12]}-Dur, {abs(fifths)} Vorzeichen; {outside} Töne außerhalb c¹–d³ (oktaviert)")
     write_midi(notes, bpm, a.out + "_klavier.mid")
-    write_musicxml(mel, shift, fifths, bpm, a.time, a.title, a.composer, a.out + ".musicxml")
+    write_musicxml(mel, shift, fifths, bpm, a.time, a.title, a.composer, a.out + ".musicxml", div, start, swing)
     print(f"Geschrieben: {a.out}.musicxml (Flöte), {a.out}_klavier.mid (beide Hände, roh)")
 
 

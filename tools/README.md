@@ -14,9 +14,14 @@ python3 tools/synthesia2flute.py video.mp4 --out lied --title "Titel" --composer
 Ergebnis: `lied.musicxml` (Flöte), `lied_klavier.mid` (beide Hände, ungerundet) und mit `--debug`
 `lied_klaviatur.png` (erkannte Tasten zum Prüfen).
 
+Frei gespielte Aufnahmen schwanken im Tempo: Das Skript verfolgt den Grundschlag aus den Tönen selbst
+(die Taktnummern im Video laufen oft nur stur mit). Swing (lang-kurz) wird erkannt und wie üblich gerade
+notiert, mit „Swing“ über der ersten Zeile.
+
 Wenn etwas nicht passt:
 - `--start` / `--end` in Sekunden: Vor- und Abspann weglassen.
-- `--bpm 80`, `--time 3/4`: Tempo und Taktart vorgeben, wenn der Rhythmus falsch gerundet ist.
+- `--bpm 80` (ungefährer Grundschlag als Startwert), `--time 3/4`: wenn der Rhythmus falsch gerundet ist.
+- `--swing ja|nein`: Swing erzwingen oder abschalten; `--no-double`: Swing als Sechzehntel statt Achtel notieren.
 - `--shift -3`: um so viele Halbtöne verschieben statt automatisch.
 - `--kb-top` / `--kb-bottom`: Pixelzeilen der Klaviatur, falls sie nicht gefunden wird.
 - `--sat` / `--diff`: Schwellen für „Taste leuchtet“.
