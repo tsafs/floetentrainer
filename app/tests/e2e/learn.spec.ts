@@ -14,6 +14,8 @@ test("aus dem Menü: Töne wählen, neue Töne in der alten Reihenfolge vorstell
   await page.getByRole("button", { name: "Ich kann noch keinen" }).click();
   await expect(page.getByTestId("pool-info")).toContainText("Als Nächstes: h1, a1 und g1, danach c2 und d2");
   await page.getByRole("button", { name: "Alle ohne Vorzeichen" }).click();
+  await expect(page.getByTestId("plain-notes").getByRole("button", { name: "c³" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("plain-notes").getByRole("button", { name: "d³" })).toHaveAttribute("aria-pressed", "false");
   await page.getByTestId("half-notes").getByRole("button", { name: "fis¹" }).click();
   await expect(page.getByTestId("pool-info")).toContainText("Als Nächstes: cis2, danach b1 und es1");
   await page.getByRole("button", { name: "Üben" }).click();

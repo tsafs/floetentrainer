@@ -26,7 +26,7 @@ export const chartView: View = (root, ctx) => {
     const land = window.innerWidth > window.innerHeight && window.innerHeight <= 520;
     if (!land) return { land, space: 10, base: 82, col: 46, padLeft: 72, height: 82 + 50 + 200 + 10, clefTop: 10, clefHeight: 100, flH: 200, nameSize: 16, altSize: 10.5 };
     // Die Leiste reicht quer über die ganze Breite (der Seitenrand wird mit negativem Rand aufgehoben)
-    const col = Math.max(26, Math.floor((Math.min(window.innerWidth, 980) - 72 - 8) / CHART.length));
+    const col = Math.max(25, Math.floor((Math.min(window.innerWidth, 980) - 72 - 8) / CHART.length));
     const flH = Math.max(80, Math.min(150, window.innerHeight - 205));
     return { land, space: 8, base: 66, col, padLeft: 72, padRight: 8, height: 66 + 42 + flH + 6, clefTop: 6, clefHeight: 80, flH, nameSize: 13.5, altSize: 9 };
   };

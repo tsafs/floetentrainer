@@ -327,7 +327,7 @@ Text abweicht, gilt der Text (z. B. Zahl der Stufen, zwei getrennte Fälligkeits
       - Messabstand und Verzögerungsausgleich im Takt (damals 50 ms, seit 14.11.2026 120 ms bzw. am Gerät
         abgeglichen, siehe `docs/app-lieder.md`) bleiben. Der Messwert liegt jetzt etwa
         10 ms weniger zurück; das liegt in der Spanne, die der Takt-Modus verträgt.
-    - Nur Frequenzen zwischen etwa 480 und 2300 Hz gelten.
+    - Nur Frequenzen zwischen etwa 480 und 2300 Hz gelten (damals für c¹–c³; d³ klänge mit ≈ 2349 Hz darüber, die Mikrofon-Erkennung ist aber entfallen).
     - Ein Oktavfehler, also derselbe Ton eine Oktave daneben, wird erst bei besonders hoher Klarheit
       als falsch gewertet.
     - Glättung (`app/src/audio/smooth.ts`, Rückmeldung vom 14.11.2026: „der Ton wackelt zu viel“):
@@ -529,7 +529,7 @@ Text abweicht, gilt der Text (z. B. Zahl der Stufen, zwei getrennte Fälligkeits
   ändert den Bezug.
 - **Grifftabelle** (seit 16.11.2026 als Notenzeile): die 26 Töne c¹–d³ auf einer Notenzeile (d³ seit 6.12.2026, Griff nach Dolmetsch), darunter Name,
   andere Schreibweise („auch dis¹“) und das Griffbild, eins zu eins mitlaufend; wie die Tonleiter wischbar, der
-  Schlüssel bleibt stehen. Noch nicht freigeschaltete Töne (Lesen-Spur) erscheinen blass. Quer passen alle 25
+  Schlüssel bleibt stehen. Noch nicht freigeschaltete Töne (Lesen-Spur) erscheinen blass. Quer passen alle 26
   ohne Wischen. Tippen öffnet die Tonseite; zurück steht die Tabelle wieder an derselben Stelle.
 - **Metronom** (seit 05.12.2026, `#/metronom`, `app/src/ui/metronome.ts`, Menüeintrag zwischen Grifftabelle
   und Einstellungen; das Menü quer dafür 4 + 4): oben die Schläge des Takts als Punkte (Eins groß, Beginn
